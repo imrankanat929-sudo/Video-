@@ -4,6 +4,7 @@
 	Внешний вид каждого id описан в SpecimenModels.
 	shop = true  -> продаётся в обычном магазине
 	hybrid = true -> получается только в лаборатории мутаций
+	egg = id яйца -> выпадает только из этого яйца
 ]]
 export type Specimen = {
 	id: string,
@@ -15,17 +16,18 @@ export type Specimen = {
 	speed: number,
 	shop: boolean,
 	hybrid: boolean,
+	egg: string?,
 	index: number,
 }
 
 local list: { Specimen } = {}
 local byId: { [string]: Specimen } = {}
 
-local function add(id, name, rarity, price, income, anim, speed, hybrid: boolean?)
-	local shop = not hybrid and rarity ~= "Mythical" and rarity ~= "Secret"
+local function add(id, name, rarity, price, income, anim, speed, hybrid: boolean?, egg: string?)
+	local shop = not hybrid and not egg and rarity ~= "Mythical" and rarity ~= "Secret"
 	local s: Specimen = {
 		id = id, name = name, rarity = rarity, price = price, income = income,
-		anim = anim, speed = speed, shop = shop, hybrid = hybrid == true, index = #list + 1,
+		anim = anim, speed = speed, shop = shop, hybrid = hybrid == true, egg = egg, index = #list + 1,
 	}
 	table.insert(list, s)
 	byId[id] = s
@@ -112,5 +114,32 @@ add("MagmaPlasma", "Magma Plasma", "Legendary", 300000, 4200, "breathe", 1, true
 add("GoldenDrake", "Golden Drake", "Mythical", 2.4e6, 30000, "flap", 0.7, true)
 add("CosmicHorror", "Cosmic Horror", "Mythical", 8e6, 90000, "wobble", 0.5, true)
 add("Singularity", "Singularity", "Secret", 70e6, 6e5, "spin", 1.2, true)
+
+-- Только из яиц: egg = id яйца. В магазине, хранилище и на карте не встречаются.
+-- Доход щедрый, а цена продажи низкая: яйцо выгодно открывать ради дохода, но не ради перепродажи.
+add("EggyChick", "Eggy Chick", "Common", 76, 8, "hop", 1.2, false, "Basic")
+add("CloudLamb", "Cloud Lamb", "Uncommon", 170, 18, "bounce", 0.8, false, "Basic")
+add("HoneyBee", "Honey Bee", "Rare", 430, 45, "flap", 1.5, false, "Basic")
+add("RainbowUnicorn", "Rainbow Unicorn", "Epic", 1500, 160, "prowl", 1, false, "Basic")
+add("PenguinPete", "Penguin Pete", "Uncommon", 530, 36, "wobble", 1.2, false, "Rare")
+add("CoralAxolotl", "Coral Axolotl", "Rare", 1100, 75, "slither", 1, false, "Rare")
+add("PearlClam", "Pearl Clam", "Epic", 3200, 220, "breathe", 1, false, "Rare")
+add("StormShark", "Storm Shark", "Legendary", 17000, 1200, "hover", 1.2, false, "Rare")
+add("GummyBear", "Gummy Bear", "Rare", 3400, 220, "bounce", 1, false, "Epic")
+add("DonutPug", "Donut Pug", "Epic", 7500, 480, "prowl", 1.3, false, "Epic")
+add("SundaeGolem", "Sundae Golem", "Legendary", 26000, 1700, "stomp", 0.7, false, "Epic")
+add("CandyDragon", "Candy Dragon", "Mythical", 370000, 24000, "flap", 0.9, false, "Epic")
+add("SamuraiPanda", "Samurai Panda", "Epic", 35000, 1900, "look", 1, false, "Legendary")
+add("MimicChest", "Mimic Chest", "Legendary", 81000, 4300, "bounce", 1.1, false, "Legendary")
+add("Kitsune", "Nine-Tail Kitsune", "Mythical", 600000, 32000, "prowl", 0.8, false, "Legendary")
+add("JadeEmperor", "Jade Emperor", "Secret", 10e6, 550000, "slither", 0.6, false, "Legendary")
+add("LittleReaper", "Little Reaper", "Legendary", 3.4e6, 60000, "float", 1, false, "Secret")
+add("PumpkinKing", "Pumpkin King", "Mythical", 8.7e6, 150000, "hover", 0.9, false, "Secret")
+add("Cerberus", "Cerberus", "Mythical", 20e6, 350000, "prowl", 0.9, false, "Secret")
+add("EclipseTitan", "Eclipse Titan", "Secret", 110e6, 2e6, "stomp", 0.4, false, "Secret")
+add("NeonRaptor", "Neon Raptor", "Mythical", 15e6, 220000, "stomp", 1.3, false, "Quantum")
+add("HoloWhale", "Holo Whale", "Mythical", 31e6, 450000, "float", 0.6, false, "Quantum")
+add("StarWalker", "Star Walker", "Secret", 92e6, 1.3e6, "float", 0.8, false, "Quantum")
+add("CosmicEgg", "Cosmic Egg", "Secret", 460e6, 6.5e6, "hover", 0.7, false, "Quantum")
 
 return { list = list, byId = byId }

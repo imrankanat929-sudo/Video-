@@ -17,5 +17,10 @@ return {
 	GalaxyCreature = "cosmic", GalaxyBeast = "cosmic", Singularity = "cosmic", CrystalSerpent = "cosmic",
 	-- ударная волна, столб энергии
 	SlimeKing = "quake", GoldenSpecimen = "quake", PharaohScarab = "quake", CrystalBeast = "quake",
+	-- из яиц
+	CloudLamb = "bubbles", RainbowUnicorn = "cosmic", CoralAxolotl = "bubbles", PearlClam = "beam", StormShark = "electric",
+	GummyBear = "bubbles", SundaeGolem = "quake", CandyDragon = "plasma", SamuraiPanda = "teleport", MimicChest = "quake", Kitsune = "fire",
+	JadeEmperor = "cosmic", LittleReaper = "portal", PumpkinKing = "fire", Cerberus = "fire", EclipseTitan = "beam", NeonRaptor = "gaze",
+	HoloWhale = "teleport", StarWalker = "cosmic", CosmicEgg = "rift",
 	ExperimentZero = "rift", BubbleBlob = "bubbles", OmegaPrototype = "beam",
 }

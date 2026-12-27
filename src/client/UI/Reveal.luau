@@ -225,6 +225,9 @@ function Reveal.play(options: any)
 	if trait then
 		sub ..= `  •  {trait.name:upper()} x{trait.mult}`
 	end
+	if info.egg then
+		sub ..= "  •  EGG EXCLUSIVE"
+	end
 	line(sub, color, 30, 3, 464, 36)
 	line(`Base income +{Format.money(info.income * (if trait then trait.mult else 1))}/s   (tap to continue)`, C.dim, 20, nil, 506, 26)
 

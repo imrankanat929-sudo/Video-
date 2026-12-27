@@ -157,14 +157,37 @@ test("контент: 30+ видов, модели уникальны, реце�
 		local parents = Specimens.byId[r[1]].income + Specimens.byId[r[2]].income
 		check(Specimens.byId[r[3]].income > parents, r[3] .. " should beat its parents")
 	end
+	for _, s in Specimens.list do
+		local inPool = false
+		for _, e in Eggs.list do
+			for _, o in e.pool do
+				inPool = inPool or (o[1] == s.id and e.id == s.egg)
+			end
+		end
+		check(inPool == (s.egg ~= nil), s.id .. " egg exclusivity")
+		check(not (s.egg and s.shop), s.id .. " must not be in the shop")
+	end
 	for _, e in Eggs.list do
+		-- яйцо должно быть выгоднее магазина: ожидаемый доход выше, чем у лучшего существа за те же деньги
+		local best, expected = 0, 0
+		for _, s in Specimens.list do
+			if not s.egg and not s.hybrid and s.price <= e.price then
+				best = math.max(best, s.income / s.price)
+				best = if s.price > e.price * 0.5 then s.income / s.price else best
+			end
+		end
+		for _, o in w.F.eggOdds(e, 1) do
+			check(Specimens.byId[o.id].egg == e.id, e.id .. " drops shop specimen " .. o.id)
+			expected += o.chance * Specimens.byId[o.id].income
+		end
+		check(expected / e.price > best * 1.3, `{e.id} egg income {expected / e.price} vs shop {best}`)
 		local sum = 0
 		for _, o in w.F.eggOdds(e, 1.5) do
 			sum += o.chance
 		end
 		check(math.abs(sum - 1) < 1e-9, e.id .. " odds sum")
 		-- яйцо не должно быть печатным станком: ожидаемая цена продажи ниже цены яйца
-		for _, luck in { 1, w.F.luck(15) } do
+		for _, luck in { 1, w.F.luck(15), w.F.luck(15) * 1.5 } do
 			local ev = 0
 			for _, o in w.F.eggOdds(e, luck) do
 				ev += o.chance * w.F.sellPrice(o.id)

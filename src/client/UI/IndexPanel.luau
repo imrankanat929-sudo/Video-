@@ -1,5 +1,6 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Specimens = require(Shared.Config.Specimens)
+local Eggs = require(Shared.Config.Eggs)
 local Formulas = require(Shared.Formulas)
 local Format = require(Shared.Format)
 local State = require(script.Parent.Parent.State)
@@ -26,7 +27,7 @@ return function()
 			local found = index[s.id] == true
 			card.icon.ImageColor3 = if found then C.white else Color3.new(0, 0, 0)
 			card.title.Text = if found then s.name else "???"
-			card.income.Text = if found then "+" .. Format.money(s.income) .. "/s" elseif s.hybrid then "Mutation only" elseif s.shop then "In the Shop" else "Very rare"
+			card.income.Text = if found then "+" .. Format.money(s.income) .. "/s" elseif s.egg then `🥚 {Eggs.byId[s.egg].name}` elseif s.hybrid then "Mutation only" elseif s.shop then "In the Shop" else "Very rare"
 			card.income.TextColor3 = if found then C.green else C.dim
 		end
 		local n = Formulas.countIndex(index)

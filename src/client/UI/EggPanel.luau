@@ -22,7 +22,9 @@ return function()
 	local row = Kit.make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 132), Parent = panel.content }, {
 		Kit.make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 10), HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
-	local grid = Kit.grid({ Size = UDim2.new(1, 0, 1, -200), Position = UDim2.fromOffset(0, 140), Parent = panel.content }, UDim2.fromOffset(142, 158), 9)
+	local grid = Kit.grid({ Size = UDim2.new(1, 0, 1, -232), Position = UDim2.fromOffset(0, 172), Parent = panel.content }, UDim2.fromOffset(142, 158), 9)
+	grid:FindFirstChildOfClass("UIGridLayout").HorizontalAlignment = Enum.HorizontalAlignment.Center
+	local note = Kit.text({ Text = "", TextColor3 = C.yellow, TextSize = 20, Size = UDim2.new(1, 0, 0, 26), Position = UDim2.fromOffset(0, 140), Parent = panel.content })
 	local refresh
 	local open = Kit.button({ Text = "", TextSize = 26, Size = UDim2.fromOffset(320, 50), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.fromScale(0.5, 1), Parent = panel.content, OnClick = function()
 		if busy or Reveal.playing then
@@ -63,9 +65,10 @@ return function()
 			return SpecimenCard(o.id, nil, grid)
 		end, function(card, o, i)
 			card.frame.LayoutOrder = i
-			card.income.Text = Format.percent(o.chance)
+			card.income.Text = `{Format.percent(o.chance)}  +{Format.money(Specimens.byId[o.id].income)}/s`
 			card.income.TextColor3 = Rarities[Specimens.byId[o.id].rarity].color
 		end)
+		note.Text = `🥚 {egg.theme}: only from this egg, never in the Shop!`
 		local locked = State.data.rebirths < (egg.rebirths or 0)
 		open.Label.Text = if locked then `🔒 Needs Rebirth {egg.rebirths}` else "OPEN  " .. Format.money(egg.price)
 		open.BackgroundColor3 = if not locked and State.money() >= egg.price then C.green else C.gray
