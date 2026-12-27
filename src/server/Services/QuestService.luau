@@ -6,8 +6,6 @@
 local Players = game:GetService("Players")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Quests = require(Shared.Config.Quests)
-local Eggs = require(Shared.Config.Eggs)
-local Specimens = require(Shared.Config.Specimens)
 local Formulas = require(Shared.Formulas)
 local Format = require(Shared.Format)
 
@@ -92,13 +90,7 @@ function QuestService.claimBonus(player: Player): (boolean, string?, any?)
 		return false, "Inventory is full"
 	end
 	data.quests.bonus = true
-	local eggId = Formulas.bonusEgg(data.rebirths)
-	local id = Formulas.pick(Formulas.eggOdds(Eggs.byId[eggId], S.EggService.luckOf(player)), math.random())
-	local isNew = not data.index[id]
-	S.SpecimenService.grant(player, id)
-	S.PlayerDataService.markDirty(player)
-	task.spawn(S.PlayerDataService.save, player)
-	return true, nil, { id = id, egg = eggId, isNew = isNew, name = Specimens.byId[id].name }
+	return true, nil, S.EggService.gift(player, Formulas.bonusEgg(data.rebirths))
 end
 
 function QuestService.Init(services)

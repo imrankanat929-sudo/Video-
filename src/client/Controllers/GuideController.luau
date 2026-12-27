@@ -1,28 +1,31 @@
 --[[
 	Проводник: бегущие стрелки по земле от игрока к цели текущей подсказки (State.goal)
-	и метка YOUR BASE над своей базой. Всё видно только самому игроку.
+	или, если нажата кнопка мести, к базе вора. Всё видно только самому игроку.
 ]]
 local RunService = game:GetService("RunService")
 local State = require(script.Parent.Parent.State)
 
 local ARROWS, GAP, NEAR = 8, 5, 24
+local GOAL, REVENGE = Color3.fromRGB(255, 214, 60), Color3.fromRGB(255, 80, 80)
 
 local GuideController = {}
 local arrows: { { BasePart } } = {}
-local marker: BillboardGui?
 local home: BasePart?
 
-local function myBase(): BasePart?
-	if home and home.Parent then
-		return home
-	end
+local function baseOf(userId: number): BasePart?
 	for _, base in (workspace :: any).Map.Bases:GetChildren() do
-		if base:GetAttribute("Owner") == State.player.UserId then
-			home = base.Origin
-			return home
+		if base:GetAttribute("Owner") == userId then
+			return base.Origin
 		end
 	end
 	return nil
+end
+
+local function myBase(): BasePart?
+	if not (home and home.Parent) then
+		home = baseOf(State.player.UserId)
+	end
+	return home
 end
 
 -- Где находится цель: своя база или ближайшая кнопка зоны
@@ -54,7 +57,7 @@ local function build()
 			local p = Instance.new("Part")
 			p.Name = "GuideArrow"
 			p.Size = Vector3.new(0.6, 0.15, 2.2)
-			p.Color = Color3.fromRGB(255, 214, 60)
+			p.Color = GOAL
 			p.Material = Enum.Material.Neon
 			p.Anchored, p.CanCollide, p.CanTouch, p.CanQuery, p.CastShadow = true, false, false, false, false
 			p.Transparency = 1
@@ -65,33 +68,6 @@ local function build()
 	end
 end
 
-local function mark()
-	local base = myBase()
-	if not base or marker then
-		return
-	end
-	local gui = Instance.new("BillboardGui")
-	gui.Name = "YourBase"
-	gui.Size = UDim2.fromOffset(170, 44)
-	gui.StudsOffsetWorldSpace = Vector3.new(0, 30, 0)
-	gui.AlwaysOnTop = true
-	gui.LightInfluence = 0
-	local text = Instance.new("TextLabel")
-	text.Size = UDim2.fromScale(1, 1)
-	text.BackgroundTransparency = 1
-	text.Font = Enum.Font.FredokaOne
-	text.Text = "⬇ YOUR BASE"
-	text.TextScaled = true
-	text.TextColor3 = Color3.fromRGB(110, 255, 150)
-	local stroke = Instance.new("UIStroke")
-	stroke.Thickness = 3
-	stroke.Color = Color3.fromRGB(16, 16, 30)
-	stroke.Parent = text
-	text.Parent = gui
-	gui.Parent = base
-	marker = gui
-end
-
 local shown = false
 function GuideController.step()
 	local character = State.player.Character
@@ -99,20 +75,25 @@ function GuideController.step()
 	if not root or not State.loaded then
 		return
 	end
-	mark()
 	local from = root.Position
 	local base = myBase()
 	if base then
 		local away = ((base.Position - from) * Vector3.new(1, 0, 1)).Magnitude
-		if marker then
-			marker.Enabled = away > 45
-		end
 		if not State.visited and away < 30 then
 			State.visited = true
 			State.refresh()
 		end
 	end
-	local at = if State.goal then target(State.goal, from) else nil
+	local at: Vector3? = nil
+	if State.player:GetAttribute("OnMoon") then
+		at = nil -- на Луне вести некуда
+	elseif State.revenge then
+		local thief = baseOf(State.player:GetAttribute("RevengeId") or 0)
+		at = thief and thief.Position
+	elseif State.goal then
+		at = target(State.goal, from)
+	end
+	local color = if State.revenge then REVENGE else GOAL
 	local flat = if at then (at - from) * Vector3.new(1, 0, 1) else Vector3.zero
 	if flat.Magnitude < NEAR then
 		if shown then
@@ -134,6 +115,7 @@ function GuideController.step()
 			local side = if s == 1 then -1 else 1
 			p.CFrame = ground * CFrame.new(side * 0.72, 0, -d) * CFrame.Angles(0, side * 0.75, 0)
 			p.Transparency = fade
+			p.Color = color
 		end
 	end
 end

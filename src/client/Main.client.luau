@@ -10,7 +10,7 @@ require(Shared:WaitForChild("Remotes"))
 local Controllers = script.Parent:WaitForChild("Controllers")
 
 require(script.Parent:WaitForChild("State")).start()
-for _, name in { "NotificationController", "UIController", "MapController", "SpecimenController", "StealController", "EffectsController", "PromptController", "GuideController" } do
+for _, name in { "NotificationController", "UIController", "MapController", "SpecimenController", "StealController", "EffectsController", "PromptController", "GuideController", "ActionController", "MoonController" } do
 	local controller = require(Controllers:WaitForChild(name)) :: any
 	controller.start()
 end

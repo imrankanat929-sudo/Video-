@@ -66,7 +66,8 @@ function EconomyService.set(player: Player, amount: number)
 end
 
 -- Забирает накопленное со всех существ (или с одного)
-function EconomyService.collect(player: Player, only: any?): number
+-- quiet — без звука и надписи (автосбор)
+function EconomyService.collect(player: Player, only: any?, quiet: boolean?): number
 	local data = S.PlayerDataService.get(player)
 	if not data then
 		return 0
@@ -82,11 +83,22 @@ function EconomyService.collect(player: Player, only: any?): number
 	total = math.floor(total)
 	if total > 0 then
 		EconomyService.add(player, total)
-		if not only then
+		if not only and not quiet then
 			S.Net.effect(player, "Collect", { amount = total })
 		end
 	end
 	return total
+end
+
+-- Множитель дохода игрока вместе с геймпассами и друзьями; их часть клиент видит в атрибуте Boost
+function EconomyService.mult(player: Player): number
+	local data = S.PlayerDataService.get(player)
+	return Formulas.playerMult(data) * S.StoreService.incomeMult(player) * S.RewardService.friendMult(player)
+end
+
+function EconomyService.refreshBoost(player: Player)
+	player:SetAttribute("Boost", S.StoreService.incomeMult(player) * S.RewardService.friendMult(player))
+	S.BaseService.refresh(player)
 end
 
 function EconomyService.incomePerSecond(player: Player): number
@@ -94,7 +106,7 @@ function EconomyService.incomePerSecond(player: Player): number
 	if not data then
 		return 0
 	end
-	local mult, sum = Formulas.playerMult(data) * S.EventService.mult("income"), 0
+	local mult, sum = EconomyService.mult(player) * S.EventService.mult("income"), 0
 	for _, s in data.specimens do
 		if s.s and not S.SpecimenService.isLocked(player, s.u) then
 			sum += Formulas.income(s.id, s.t, mult)
@@ -108,7 +120,7 @@ function EconomyService.tick(player: Player, dt: number)
 	if not data then
 		return
 	end
-	local mult = Formulas.playerMult(data) * S.EventService.mult("income")
+	local mult = EconomyService.mult(player) * S.EventService.mult("income")
 	for _, s in data.specimens do
 		-- пока существо несёт вор, дохода нет
 		if s.s and not S.SpecimenService.isLocked(player, s.u) then

@@ -141,5 +141,13 @@ add("NeonRaptor", "Neon Raptor", "Mythical", 15e6, 220000, "stomp", 1.3, false, 
 add("HoloWhale", "Holo Whale", "Mythical", 31e6, 450000, "float", 0.6, false, "Quantum")
 add("StarWalker", "Star Walker", "Secret", 92e6, 1.3e6, "float", 0.8, false, "Quantum")
 add("CosmicEgg", "Cosmic Egg", "Secret", 460e6, 6.5e6, "hover", 0.7, false, "Quantum")
+add("SnowPal", "Snow Pal", "Rare", 9000, 520, "wobble", 1, false, "Winter")
+add("GingerGuy", "Ginger Guy", "Epic", 20000, 1150, "bounce", 1.2, false, "Winter")
+add("ReindeerRudy", "Reindeer Rudy", "Legendary", 90000, 5200, "prowl", 1.1, false, "Winter")
+add("YetiKing", "Yeti King", "Mythical", 1.2e6, 70000, "stomp", 0.6, false, "Winter")
+add("MoonBunny", "Moon Bunny", "Epic", 300000, 9000, "hop", 0.8, false, "Lunar")
+add("UfoPal", "UFO Pal", "Legendary", 700000, 21000, "hover", 1, false, "Lunar")
+add("MeteorGolem", "Meteor Golem", "Mythical", 2.5e6, 75000, "stomp", 0.5, false, "Lunar")
+add("SaturnCat", "Saturn Cat", "Secret", 35e6, 1.1e6, "prowl", 0.7, false, "Lunar")
 
 return { list = list, byId = byId }

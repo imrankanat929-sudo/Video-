@@ -154,6 +154,12 @@ function Kit.button(props: any): any
 	return b
 end
 
+-- Карточка: скруглённая рамка с обводкой
+function Kit.card(props: any): any
+	props.BackgroundColor3 = props.BackgroundColor3 or C.card
+	return make("Frame", props, { Kit.corner(12), Kit.stroke(3) })
+end
+
 -- Объёмная иконка в ViewportFrame
 function Kit.viewport(model: Model, height: number, props: any): any
 	local vp = make("ViewportFrame", {

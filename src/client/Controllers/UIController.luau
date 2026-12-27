@@ -63,6 +63,14 @@ local MENU = {
 	{ panel = "Leaders", text = "Top", icon = "🏆", color = C.yellow },
 }
 
+-- Вторая группа кнопок, справа под подсказкой-целью
+local SIDE = {
+	{ panel = "Rewards", text = "Rewards", icon = "🎁", color = C.pink },
+	{ panel = "Gear", text = "Gear", icon = "🪤", color = C.teal },
+	{ panel = "Trade", text = "Trade", icon = "🤝", color = C.blue },
+	{ panel = "Store", text = "Store", icon = "💎", color = C.violet },
+}
+
 -- Есть ли награда, которую можно забрать
 local function questReady(): boolean
 	local quests = State.data.quests
@@ -79,29 +87,43 @@ local function questReady(): boolean
 	return all and not quests.bonus
 end
 
+local function menuButton(item, order: number, holder: Instance)
+	local b = Kit.button({ Name = item.panel, Text = item.text, Color = item.color, TextSize = 17, LayoutOrder = order, Size = UDim2.fromOffset(84, 80), Parent = holder, OnClick = function()
+		Kit.open(item.panel)
+	end })
+	b.Label.Size = UDim2.new(1, -8, 0, 22)
+	b.Label.Position = UDim2.new(0, 4, 1, -26)
+	Kit.text({ Name = "Icon", Text = item.icon, TextSize = 38, Stroke = 0, Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, 6), Parent = b })
+	-- красная метка «можно что-то сделать»
+	local badge = make("Frame", { Name = "Badge", Visible = false, Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -18, 0, -8), BackgroundColor3 = C.red, ZIndex = 3, Parent = b }, { Kit.corner(13), Kit.stroke(2) })
+	Kit.text({ Text = "!", TextSize = 20, Size = UDim2.fromScale(1, 1), Parent = badge })
+	return badge
+end
+
 local function buildMenu(parent)
-	local holder = make("Frame", { Name = "Menu", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 80), Size = UDim2.fromOffset(268, 270), Parent = parent }, {
-		make("UIGridLayout", { CellSize = UDim2.fromOffset(82, 80), CellPadding = UDim2.fromOffset(9, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
-	})
+	local cells = { CellSize = UDim2.fromOffset(82, 80), CellPadding = UDim2.fromOffset(9, 10), SortOrder = Enum.SortOrder.LayoutOrder }
+	local holder = make("Frame", { Name = "Menu", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 80), Size = UDim2.fromOffset(268, 270), Parent = parent }, { make("UIGridLayout", cells) })
+	-- отступ сверху — место подсказки-цели; Side масштабируется вместе с ней
+	local side = make("Frame", { Name = "Side", BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 60), Size = UDim2.fromOffset(175, 250), Parent = Kit.gui() })
+	Kit.scaled(side)
+	local sideMenu = make("Frame", { Name = "Menu", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 78), Size = UDim2.fromOffset(175, 172), Parent = side }, { make("UIGridLayout", cells) })
 	local badges = {}
 	for i, item in MENU do
-		local b = Kit.button({ Name = item.panel, Text = item.text, Color = item.color, TextSize = 17, LayoutOrder = i, Size = UDim2.fromOffset(84, 80), Parent = holder, OnClick = function()
-			Kit.open(item.panel)
-		end })
-		b.Label.Size = UDim2.new(1, -8, 0, 22)
-		b.Label.Position = UDim2.new(0, 4, 1, -26)
-		Kit.text({ Name = "Icon", Text = item.icon, TextSize = 38, Stroke = 0, Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, 6), Parent = b })
-		-- красная метка «можно что-то сделать»
-		local badge = make("Frame", { Name = "Badge", Visible = false, Size = UDim2.fromOffset(26, 26), Position = UDim2.new(1, -18, 0, -8), BackgroundColor3 = C.red, ZIndex = 3, Parent = b }, { Kit.corner(13), Kit.stroke(2) })
-		Kit.text({ Text = "!", TextSize = 20, Size = UDim2.fromScale(1, 1), Parent = badge })
-		badges[item.panel] = badge
+		badges[item.panel] = menuButton(item, i, holder)
 	end
+	for i, item in SIDE do
+		badges[item.panel] = menuButton(item, i, sideMenu)
+	end
+	Kit.onPanel(function(panel)
+		side.Visible = panel == nil
+	end)
 	task.spawn(function()
 		while true do
 			task.wait(0.5)
 			local m = State.data.mutation
 			badges.Mutation.Visible = m ~= nil and os.clock() >= m.readyAt
-			badges.Events.Visible = State.event() ~= nil
+			badges.Events.Visible = State.event() ~= nil or workspace:GetAttribute("BossHp") ~= nil
+			badges.Rewards.Visible = State.rewardReady()
 			badges.Quests.Visible = questReady()
 			badges.Rebirth.Visible = State.loaded and State.money() >= Formulas.rebirthCost(State.data.rebirths)
 		end
@@ -198,6 +220,10 @@ end
 
 function UIController.start()
 	Kit.watchViewport()
+	-- стандартный список игроков занимает правый верхний угол; то же самое показывает панель Top
+	pcall(function()
+		game:GetService("StarterGui"):SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, false)
+	end)
 	local left = make("Frame", { Name = "Left", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 12, 0, 8), Size = UDim2.fromOffset(268, 360), Parent = Kit.gui() })
 	Kit.scaled(left)
 	buildMoney(left)
@@ -205,7 +231,7 @@ function UIController.start()
 	buildShield()
 	buildEvent()
 	buildGoal()
-	for _, name in { "ShopPanel", "InventoryPanel", "MutationPanel", "UpgradePanel", "RebirthPanel", "IndexPanel", "EggPanel", "QuestPanel", "EventPanel", "LeaderPanel" } do
+	for _, name in { "ShopPanel", "InventoryPanel", "MutationPanel", "UpgradePanel", "RebirthPanel", "IndexPanel", "EggPanel", "QuestPanel", "EventPanel", "LeaderPanel", "RewardsPanel", "GearPanel", "TradePanel", "StorePanel" } do
 		(require(UI:WaitForChild(name)) :: any)()
 	end
 end

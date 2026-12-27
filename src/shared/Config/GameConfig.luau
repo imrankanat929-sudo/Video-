@@ -48,8 +48,22 @@ local GameConfig = {
 	EVENT_INTERVAL = 600,
 	EVENT_DURATION = 120,
 
+	-- Босс в Event Zone
+	BOSS_FIRST = 420,
+	BOSS_INTERVAL = 900,
+	BOSS_DURATION = 180,
+	BOSS_HP = 20, -- ударов, плюс BOSS_HP_PER_PLAYER за каждого игрока на сервере
+	BOSS_HP_PER_PLAYER = 18,
+	BOSS_REACH = 17,
+
+	REVENGE_TIME = 300, -- сколько можно отомстить вору
+	REVENGE_MINUTES = 2, -- премия за удачную месть: минуты дохода
+	TRADE_MAX = 4, -- существ с каждой стороны
+	TRADE_COUNTDOWN = 4,
+
 	AUTOSAVE = 60,
 	DATASTORE = "StealASpecimen_v1",
+	TOP_DATASTORE = "StealASpecimen_Top_v1_", -- мировые топы, к имени добавляется money или steals
 }
 
 return GameConfig

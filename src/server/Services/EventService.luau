@@ -69,26 +69,27 @@ function EventService.crystalReward(player: Player): number
 	return math.floor(math.max(100, S.EconomyService.incomePerSecond(player) * 4))
 end
 
-local function spawnCrystal()
-	local a, r = math.random() * math.pi * 2, 8 + math.random() * 24
+-- Кристалл с деньгами; ими же усыпана Луна (MoonService)
+function EventService.makeCrystal(center: CFrame, near: number, far: number, color: Color3, parent: Instance): BasePart
+	local a, r = math.random() * math.pi * 2, near + math.random() * (far - near)
 	local c = Instance.new("Part")
 	c.Name = "Crystal"
 	c.Size = Vector3.new(1.6, 3.2, 1.6)
-	c.Color = Events.byId.CrystalRain.color
+	c.Color = color
 	c.Material = Enum.Material.Neon
 	c.Anchored = true
 	c.CanCollide = false
 	c.CanTouch = false
 	c.CanQuery = false
-	c.CFrame = zone().Center.CFrame * CFrame.new(math.cos(a) * r, 3, math.sin(a) * r) * CFrame.Angles(0, a, 0.3)
+	c.CFrame = center * CFrame.new(math.cos(a) * r, 3, math.sin(a) * r) * CFrame.Angles(0, a, 0.3)
 	c:SetAttribute("Anim", "spin")
 	c:SetAttribute("Speed", 2)
 	c:AddTag("MapAnim")
-	c.Parent = folder
-	table.insert(crystals, c)
+	c.Parent = parent
+	return c
 end
 
-local function collectCrystals()
+function EventService.collect(crystals: { BasePart })
 	for _, player in Players:GetPlayers() do
 		local root = S.PlayerDataService.get(player) and S.BaseService.rootOf(player)
 		if root then
@@ -127,9 +128,9 @@ function EventService.step()
 	if active and active.crystals then
 		if t >= crystalAt and #crystals < CRYSTAL_MAX then
 			crystalAt = t + CRYSTAL_GAP
-			spawnCrystal()
+			table.insert(crystals, EventService.makeCrystal(zone().Center.CFrame, 8, 32, active.color, folder))
 		end
-		collectCrystals()
+		EventService.collect(crystals)
 	end
 end
 

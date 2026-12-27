@@ -65,6 +65,10 @@ function BaseService.of(player: Player): Base?
 	return byPlayer[player]
 end
 
+function BaseService.all(): { Base }
+	return bases
+end
+
 function BaseService.contains(base: Base, position: Vector3): boolean
 	local p = base.origin:PointToObjectSpace(position)
 	return math.abs(p.X) < 26 and math.abs(p.Z) < 28 and p.Y > -4 and p.Y < 40
@@ -116,6 +120,7 @@ function BaseService.release(player: Player)
 	end
 	setStages(base, 0, 0)
 	lookPads(base, 16, false, LAB_COLORS[0])
+	S.GearService.clearBase(base)
 end
 
 -- Внешний вид базы: платформы, подсветка, табличка
@@ -145,7 +150,7 @@ function BaseService.refreshLook(player: Player)
 		prompt.Enabled = slot == data.pads + 1
 		if prompt.Enabled then
 			prompt.ObjectText = "Platform " .. slot
-			prompt.ActionText = "Unlock " .. Format.money(Formulas.padCost(data.pads))
+			prompt.ActionText = "Unlock " .. Format.money(Formulas.padCost(data.pads, data.extraPads))
 		end
 	end
 	setSign(base, player.DisplayName, if lab > 0 then "LAB LV. " .. lab else "BASE")
@@ -179,7 +184,7 @@ function BaseService.refresh(player: Player)
 			(base.model :: any).Pads["Pad" .. slot].Ring.Color = LAB_COLORS[data.upgrades.Lab or 0]
 		end
 	end
-	local mult = Formulas.playerMult(data)
+	local mult = S.EconomyService.mult(player)
 	for slot, s in want do
 		local entry = base.slots[slot]
 		if not entry then

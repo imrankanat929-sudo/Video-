@@ -10,7 +10,7 @@ local S: any
 
 function EggService.luckOf(player: Player): number
 	local data = S.PlayerDataService.get(player)
-	return Formulas.luck(data and data.upgrades.Luck) * S.EventService.mult("luck")
+	return Formulas.luck(data and data.upgrades.Luck) * math.max(S.EventService.mult("luck"), S.StoreService.luckMult())
 end
 
 function EggService.open(player: Player, eggId: string): (boolean, string?, any?)
@@ -21,6 +21,9 @@ function EggService.open(player: Player, eggId: string): (boolean, string?, any?
 	end
 	if data.rebirths < (egg.rebirths or 0) then
 		return false, `This egg needs Rebirth {egg.rebirths}`
+	end
+	if not Formulas.inSeason(egg, os.time()) then
+		return false, "This egg is out of season"
 	end
 	if S.StealingService.isCarrying(player) then
 		return false, "You can't hatch while stealing!"
@@ -42,6 +45,17 @@ function EggService.open(player: Player, eggId: string): (boolean, string?, any?
 		task.delay(4, S.Net.notifyAll, `🥚 {player.DisplayName} hatched {Specimens.byId[id].name}!`, "info")
 	end
 	return true, nil, { id = id, egg = eggId, isNew = isNew }
+end
+
+-- Бесплатное яйцо: приз за задания, вход, босса, промокод. Место в инвентаре проверяет тот, кто вызывает
+function EggService.gift(player: Player, eggId: string): any
+	local data = S.PlayerDataService.get(player)
+	local id = Formulas.pick(Formulas.eggOdds(Eggs.byId[eggId], EggService.luckOf(player)), math.random())
+	local isNew = not data.index[id]
+	S.SpecimenService.grant(player, id)
+	S.PlayerDataService.markDirty(player)
+	task.spawn(S.PlayerDataService.save, player)
+	return { id = id, egg = eggId, isNew = isNew, name = Specimens.byId[id].name }
 end
 
 function EggService.Init(services)

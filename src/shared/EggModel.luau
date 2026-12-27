@@ -95,6 +95,26 @@ local PATTERN: { [string]: (any, any) -> () } = {
 			p.spot(i * 67, 0.18 + (i * 7 % 16) * 0.045, 0.05, mix[i % 4 + 1], nil, 2.1)
 		end
 	end,
+	-- Луна: кратеры и бирюзовое кольцо
+	Lunar = function(e, p)
+		for i = 0, 8 do
+			p.spot(i * 40 + (i % 2) * 14, 0.24 + (i * 5 % 9) * 0.065, 0.13 + (i % 3) * 0.04, Color3.fromRGB(112, 122, 164))
+			p.spot(i * 40 + (i % 2) * 14 + 3, 0.245 + (i * 5 % 9) * 0.065, 0.08 + (i % 3) * 0.03, Color3.fromRGB(92, 100, 142), nil, 1, 1.02)
+		end
+		p.band(0.45, 0.035, e.spots, NEON)
+	end,
+	-- Новый год: красная лента, звёздочки и снежная шапка
+	Winter = function(e, p)
+		p.band(0.44, 0.1, e.spots)
+		p.cap(0.74, WHITE)
+		for i = 0, 8 do
+			p.spot(i * 40, 0.72 - (i % 2) * 0.04, 0.16, WHITE)
+			p.spot(i * 40 + 20, 0.44, 0.06, Color3.fromRGB(255, 220, 90), NEON, 1, 1.06)
+		end
+		for i = 0, 11 do
+			p.spot(i * 53, 0.16 + (i * 5 % 12) * 0.018, 0.06, Color3.fromRGB(120, 200, 255))
+		end
+	end,
 	-- легенды: золотые обручи с самоцветами
 	Legendary = function(e, p)
 		local gold = Color3.fromRGB(255, 226, 120)

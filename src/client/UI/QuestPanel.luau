@@ -36,17 +36,8 @@ return function()
 	local shown: string? = nil
 	Kit.text({ Text = "🎁 Finish all quests", TextSize = 24, TextColor3 = C.yellow, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -300, 0, 30), Position = UDim2.fromOffset(104, 14), Parent = bonus })
 	local prize = Kit.text({ Text = "", TextSize = 19, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -300, 0, 26), Position = UDim2.fromOffset(104, 48), Parent = bonus })
-	local busy = false
 	local take = Kit.button({ Name = "ClaimBonus", Text = "", TextSize = 22, Size = UDim2.fromOffset(170, 54), Position = UDim2.new(1, -182, 0, 19), Parent = bonus, OnClick = function()
-		if busy or Reveal.playing then
-			return
-		end
-		busy = true
-		local ok, data = Kit.call("ClaimQuestBonus")
-		busy = false
-		if ok then
-			Reveal.play(data)
-		end
+		Reveal.claim("ClaimQuestBonus")
 	end })
 
 	local function refresh()

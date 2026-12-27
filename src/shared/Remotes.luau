@@ -2,11 +2,13 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local EVENTS = { "State", "Notify", "Effect" }
+local EVENTS = { "State", "Notify", "Effect", "Trade" }
 local FUNCTIONS = {
 	"GetState", "BuySpecimen", "SellSpecimen", "PlaceSpecimen", "StoreSpecimen", "EquipBest",
 	"OpenEgg", "StartMutation", "ClaimMutation", "BuyUpgrade", "UnlockPad", "Rebirth", "ActivateShield",
 	"CancelSteal", "ClaimQuest", "ClaimQuestBonus",
+	"ClaimDaily", "ClaimGift", "RedeemCode", "BuyGear", "UseGadget", "MoonTravel",
+	"TradeRequest", "TradeAnswer", "TradeOffer", "TradeConfirm", "TradeCancel",
 }
 
 local Remotes = {}

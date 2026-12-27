@@ -16,6 +16,8 @@ local Specimens = require(Shared.Config.Specimens)
 local Mutations = require(Shared.Config.Mutations)
 local Upgrades = require(Shared.Config.Upgrades)
 local Quests = require(Shared.Config.Quests)
+local Gear = require(Shared.Config.Gear)
+local Rewards = require(Shared.Config.Rewards)
 local Remotes = require(Shared.Remotes)
 
 local PlayerDataService = {}
@@ -33,6 +35,13 @@ export type Data = {
 	mutation: any?,
 	quests: any?,
 	stats: { [string]: number },
+	daily: { day: number, streak: number }, -- день последней награды за вход и длина серии
+	gifts: { day: number, time: number, n: number }, -- секунды в игре за день и сколько подарков забрано
+	codes: { [string]: boolean },
+	gear: { [string]: boolean },
+	items: { [string]: number },
+	extraPads: number, -- платформы, подаренные геймпассом (входят в pads)
+	receipts: { string }, -- последние покупки за Robux, чтобы не выдать дважды
 }
 
 local SESSION = HttpService:GenerateGUID(false)
@@ -49,7 +58,8 @@ local function defaults(): Data
 	return {
 		money = GameConfig.START_MONEY, specimens = {}, nextUid = 1, rebirths = 0,
 		upgrades = {}, pads = GameConfig.START_PADS, index = {}, mutation = nil,
-		stats = { steals = 0, hatched = 0, mutations = 0, earned = 0 },
+		stats = { steals = 0, hatched = 0, mutations = 0, earned = 0, bosses = 0 },
+		daily = { day = 0, streak = 0 }, gifts = { day = 0, time = 0, n = 0 }, codes = {}, gear = {}, items = {}, extraPads = 0, receipts = {},
 	}
 end
 
@@ -124,6 +134,35 @@ function PlayerDataService.sanitize(raw: any): Data
 		end
 		d.quests = { day = num(q.day, 0, 0, 1e9), bonus = q.bonus == true, list = list }
 	end
+	if type(raw.daily) == "table" then
+		d.daily = { day = num(raw.daily.day, 0, 0, 1e9), streak = math.floor(num(raw.daily.streak, 0, 0, #Rewards.daily)) }
+	end
+	if type(raw.gifts) == "table" then
+		d.gifts = { day = num(raw.gifts.day, 0, 0, 1e9), time = num(raw.gifts.time, 0, 0, 86400), n = math.floor(num(raw.gifts.n, 0, 0, #Rewards.gifts)) }
+	end
+	for id, g in Gear.byId do
+		if g.kind == "defense" then
+			d.gear[id] = if type(raw.gear) == "table" and raw.gear[id] == true then true else nil
+		elseif type(raw.items) == "table" then
+			local n = math.floor(num(raw.items[id], 0, 0, Gear.MAX_ITEMS))
+			d.items[id] = if n > 0 then n else nil
+		end
+	end
+	if type(raw.codes) == "table" then
+		for code in raw.codes do
+			if type(code) == "string" then
+				d.codes[code] = true
+			end
+		end
+	end
+	if type(raw.receipts) == "table" then
+		for _, r in raw.receipts do
+			if type(r) == "string" then
+				table.insert(d.receipts, r)
+			end
+		end
+	end
+	d.extraPads = math.floor(num(raw.extraPads, 0, 0, GameConfig.MAX_PADS))
 	local m = raw.mutation
 	if type(m) == "table" and type(m.a) == "table" and type(m.b) == "table" and Specimens.byId[m.a.id] and Specimens.byId[m.b.id] then
 		d.mutation = { a = { id = m.a.id, t = m.a.t }, b = { id = m.b.id, t = m.b.t }, ready = num(m.ready, 0, 0, os.time() + GameConfig.MUTATION_TIME) }
@@ -264,6 +303,7 @@ local function snapshot(data: Data)
 	return {
 		specimens = list, upgrades = data.upgrades, pads = data.pads,
 		rebirths = data.rebirths, index = data.index, mutation = mutation, stats = data.stats, quests = data.quests,
+		daily = data.daily, gifts = data.gifts, gear = data.gear, items = data.items, extraPads = data.extraPads,
 	}
 end
 

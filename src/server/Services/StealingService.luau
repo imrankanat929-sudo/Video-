@@ -30,6 +30,12 @@ function StealingService.isCarrying(player: Player): boolean
 	return carrying[player] ~= nil
 end
 
+-- У кого игрок сейчас крадёт
+function StealingService.victimOf(player: Player): Player?
+	local c = carrying[player]
+	return c and c.victim
+end
+
 local function attach(player: Player, id: string, trait: string?): Model?
 	local root = S.BaseService.rootOf(player)
 	if not root then
@@ -99,6 +105,37 @@ function StealingService.cancel(player: Player, reason: string?)
 	end
 end
 
+-- Гаджет передвинул вора: этот скачок не считаем телепортом
+function StealingService.moved(player: Player)
+	local c, root = carrying[player], S.BaseService.rootOf(player)
+	if c and root then
+		c.lastPosition = root.Position
+	end
+end
+
+-- Запас пути за временное ускорение
+function StealingService.forgive(player: Player, studs: number)
+	local c = carrying[player]
+	if c then
+		c.traveled -= studs
+	end
+end
+
+-- Месть: жертве на REVENGE_TIME показываем базу вора, за удачную месть — премия
+function StealingService.settle(thief: Player, victim: Player)
+	local t = workspace:GetServerTimeNow()
+	if thief:GetAttribute("RevengeId") == victim.UserId and (thief:GetAttribute("RevengeUntil") or 0) > t then
+		thief:SetAttribute("RevengeUntil", 0)
+		local amount = Formulas.reward({ money = 1000, minutes = GameConfig.REVENGE_MINUTES }, S.EconomyService.incomePerSecond(thief))
+		S.EconomyService.add(thief, amount, true)
+		S.Net.notify(thief, `😈 Revenge! Bonus {Format.money(amount)}`, "good")
+		return -- на месть не мстят по кругу
+	end
+	victim:SetAttribute("RevengeId", thief.UserId)
+	victim:SetAttribute("RevengeName", thief.DisplayName)
+	victim:SetAttribute("RevengeUntil", t + GameConfig.REVENGE_TIME)
+end
+
 local function succeed(player: Player)
 	local c = finish(player)
 	if not c then
@@ -117,6 +154,7 @@ local function succeed(player: Player)
 		end
 		S.SpecimenService.remove(victim, c.uid)
 		S.SpecimenService.grant(player, c.id, c.trait)
+		StealingService.settle(player, victim)
 		local pairs_ = pairCooldown[player] or {}
 		pairs_[victim.UserId] = os.clock() + GameConfig.STEAL_SAME_VICTIM_COOLDOWN
 		pairCooldown[player] = pairs_

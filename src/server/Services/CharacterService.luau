@@ -27,6 +27,7 @@ function CharacterService.speedOf(player: Player): number
 	if S.StealingService.isCarrying(player) then
 		speed *= GameConfig.CARRY_SPEED
 	end
+	speed *= S.GearService.speedMult(player)
 	return speed
 end
 
@@ -35,15 +36,16 @@ function CharacterService.refresh(player: Player)
 	if humanoid then
 		humanoid.WalkSpeed = CharacterService.speedOf(player)
 		humanoid.UseJumpPower = false
-		humanoid.JumpHeight = if CharacterService.isStunned(player) then 0 else 7.2
+		humanoid.JumpHeight = if CharacterService.isStunned(player) then 0 elseif S.MoonService.isThere(player) then 22 else 7.2
 	end
 end
 
-function CharacterService.stun(player: Player, from: Vector3)
-	stunnedUntil[player] = os.clock() + GameConfig.STUN_TIME
+function CharacterService.stun(player: Player, from: Vector3, seconds: number?)
+	local time = seconds or GameConfig.STUN_TIME
+	stunnedUntil[player] = math.max(stunnedUntil[player] or 0, os.clock() + time)
 	CharacterService.refresh(player)
-	S.Net.effect(player, "Stunned", { from = from, time = GameConfig.STUN_TIME })
-	task.delay(GameConfig.STUN_TIME + 0.05, function()
+	S.Net.effect(player, "Stunned", { from = from, time = time })
+	task.delay(time + 0.05, function()
 		if player.Parent then
 			CharacterService.refresh(player)
 		end
@@ -78,6 +80,8 @@ function CharacterService.swing(player: Player)
 	if best and not CharacterService.isStunned(best) then
 		S.StealingService.onHit(best, player)
 		CharacterService.stun(best, root.Position)
+	elseif not best then
+		S.BossService.hit(player, root.Position)
 	end
 end
 
@@ -113,6 +117,7 @@ end
 
 function CharacterService.onCharacter(player: Player, character: Model)
 	stunnedUntil[player] = nil
+	S.MoonService.left(player)
 	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
 	local root = character:WaitForChild("HumanoidRootPart", 10)
 	if not humanoid or not root then
@@ -142,6 +147,7 @@ function CharacterService.onCharacter(player: Player, character: Model)
 	if at and character.Parent then
 		character:PivotTo(at)
 	end
+	S.StoreService.dress(player)
 end
 
 -- Телепорт со стартовой площади. С украденным в руках нельзя: иначе это бесплатный побег
@@ -152,7 +158,7 @@ function CharacterService.goHome(player: Player)
 		return
 	end
 	if S.StealingService.isCarrying(player) then
-		S.Net.notify(player, "You can't teleport while stealing!", "error")
+		S.Net.notify(player, "You can't teleport while stealing!", "bad")
 		return
 	end
 	character:PivotTo(at)

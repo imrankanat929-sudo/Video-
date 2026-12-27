@@ -36,7 +36,7 @@ function UpgradeService.unlockPad(player: Player): (boolean, string?)
 	if data.pads >= GameConfig.MAX_PADS then
 		return false, "All platforms are unlocked"
 	end
-	if not S.EconomyService.trySpend(player, Formulas.padCost(data.pads)) then
+	if not S.EconomyService.trySpend(player, Formulas.padCost(data.pads, data.extraPads)) then
 		return false, "Not enough money"
 	end
 	data.pads += 1

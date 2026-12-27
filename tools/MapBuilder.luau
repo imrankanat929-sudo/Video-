@@ -173,28 +173,7 @@ end
 
 -- Существо на витрине. Остаётся собранным на сварке: клиент оживляет его как обычное (метка Display)
 local function display(parent, id, at, scale: number?)
-	local m = SpecimenModels.build(id)
-	local s = scale or 1
-	for _, d in m:GetChildren() do
-		if d:IsA("BasePart") then
-			local c = d.CFrame
-			d.Size = d.Size * s
-			d.CFrame = at * (cf(c.Position * s) * c.Rotation)
-			local w = d:FindFirstChildOfClass("Weld")
-			if w then
-				w.C0 = cf(w.C0.Position * s) * w.C0.Rotation
-			end
-			local pivot = d:GetAttribute("Pivot")
-			if pivot then
-				d:SetAttribute("Pivot", pivot * s)
-			end
-		end
-	end
-	m:SetAttribute("Height", m:GetAttribute("Height") * s)
-	local neck = m:GetAttribute("Neck")
-	if neck then
-		m:SetAttribute("Neck", neck * s)
-	end
+	local m = SpecimenModels.scale(SpecimenModels.build(id), scale or 1, at)
 	m.Name = "Display_" .. id
 	m:AddTag("Display")
 	m.Parent = parent
@@ -1014,7 +993,7 @@ local function buildEggs(map)
 	part(f, "BackTop", v(56, 2, 4), at * cf(0, 15, -19), C.yellow, NEON)
 	sign(f, "EggSign", 28, 7, at * cf(0, 20, -18), { { "EGGS", C.yellow } }, C.yellow)
 	for i, egg in Eggs.list do
-		if egg.rebirths then
+		if egg.rebirths or egg.place then
 			continue -- это яйцо стоит в секретной лаборатории
 		end
 		local x = (i - 3) * 11
@@ -1225,7 +1204,7 @@ local function buildSecretLab(map)
 	end
 	-- квантовое яйцо в центре зала
 	for _, egg in Eggs.list do
-		if egg.rebirths then
+		if egg.rebirths and not egg.place then
 			local c = at * cf(0, 0.4, 4)
 			cyl(f, "Nest", 9, 1.6, c * cf(0, 1.4, 0), steel)
 			cyl(f, "NestRing", 9.6, 0.5, c * cf(0, 1.8, 0), acid, NEON)
@@ -1471,6 +1450,200 @@ local function buildStart(map)
 	end
 end
 
+------------------------------------------------------------------------ НОВЫЙ ГОД И ЛУНА
+local function eggNest(f, egg, c, base, straw)
+	cyl(f, "Nest", 9, 1.6, c * cf(0, 0.8, 0), base)
+	cyl(f, "NestRing", 9.6, 0.5, c * cf(0, 1.2, 0), egg.spots, NEON)
+	cyl(f, "NestTop", 6.4, 1.2, c * cf(0, 2, 0), C.wallDark)
+	for k = 0, 11 do
+		blob(f, "Straw", v(3, 0.9, 1), c * ang(0, k * 30, 0) * cf(0, 2.8 + (k % 3) * 0.16, 2.5) * ang(k % 2 * 14 - 7, 18, 8), straw[k % 2 + 1], nil, { ghost = true, noShadow = true })
+	end
+	local m = EggModel.build(egg, 7)
+	for _, p in m:GetChildren() do
+		p.CFrame = c * cf(0, 2.5, 0) * p.CFrame
+	end
+	m.Parent = f
+	panelPoint(f, c * cf(0, 3.4, 5.5), "Eggs", egg.name, egg.id)
+end
+
+-- Сезонная площадка; вне сезона её убирает MoonService
+local function buildWinter(map)
+	local f = folder(map, "Winter")
+	local at = cf(-76, 0, 191)
+	local snow, gold, red = rgb(242, 248, 255), rgb(255, 208, 80), rgb(232, 58, 70)
+	cyl(f, "SnowRim", 25, 0.7, at * cf(0, 0.3, 0), rgb(150, 215, 255), NEON)
+	cyl(f, "SnowFloor", 24, 1, at * cf(0, 0.4, 0), snow, M.Sand)
+	for i = 0, 13 do
+		blob(f, "Drift", v(4 + i % 3, 1.6 + (i % 2) * 0.7, 3), at * ang(0, i * 25.7, 0) * cf(0, 0.6, 11), if i % 2 == 0 then snow else rgb(222, 236, 252), nil, { ghost = true, noShadow = true })
+	end
+	-- ёлка: ярусы лап со снегом, гирлянда, шары, звезда
+	local tr = at * cf(-4.6, 0.8, 3.6)
+	cyl(f, "Trunk", 1.8, 4, tr * cf(0, 1.6, 0), C.wood)
+	for i = 0, 4 do
+		local w, y = 12 - i * 2.2, 3.6 + i * 2.9
+		cyl(f, "FirRing", w * 0.62, 2.4, tr * cf(0, y + 0.9, 0), rgb(34, 116, 74))
+		for k = 0, 9 - i do
+			local q = tr * ang(0, k * 360 / (10 - i) + i * 17, 0)
+			blob(f, "Fir", v(w * 0.32, 1.5, w * 0.46), q * cf(0, y, -w * 0.28) * ang(-20, 0, 0), if k % 2 == 0 then rgb(46, 146, 88) else rgb(38, 128, 78))
+			if k % 2 == 0 then
+				blob(f, "FirSnow", v(w * 0.24, 0.5, w * 0.24), q * cf(0, y + 0.72, -w * 0.3) * ang(-20, 0, 0), snow, nil, { ghost = true, noShadow = true })
+			else
+				blob(f, "Bauble", v(0.9, 0.9, 0.9), q * cf(0, y - 0.75, -w * 0.47), ({ red, gold, C.cyan, C.pink })[(i + k) % 4 + 1], M.Metal, { ghost = true, noShadow = true })
+			end
+			moving(part(f, "Garland", v(0.5, 0.5, 0.5), q * ang(0, 14, 0) * cf(0, y - 0.35 + k * 0.1, -w * 0.45), ({ gold, C.green, C.pink })[k % 3 + 1], NEON, { shape = "ball", ghost = true }), "blink", 1 + (k % 3) * 0.3)
+		end
+	end
+	for i = 0, 4 do
+		moving(part(f, "TreeStar", v(1.5, 2.4, 0.6), tr * cf(0, 19.6, 0) * ang(0, 0, i * 72) * cf(0, 0.9, 0), gold, NEON, { ghost = true }), "blink", 0.8)
+	end
+	light(part(f, "TreeLight", v(1, 1, 1), tr * cf(0, 9, -6), C.white, nil, { t = 1, ghost = true }), rgb(255, 214, 150), 30, 1.4)
+	-- подарки
+	for i, g in { { -9, 1, 2.4, red, gold }, { -7, -2.4, 1.8, C.cyan, C.white }, { 0.4, 7, 2.2, C.green, red }, { 2.8, 8.6, 1.6, C.pink, gold }, { -9.4, 5.6, 1.9, C.purple, gold } } do
+		local c = at * cf(g[1], 0.9 + g[3] / 2, g[2]) * ang(0, i * 31, 0)
+		part(f, "Gift", v(g[3], g[3], g[3]), c, g[4])
+		part(f, "Ribbon", v(g[3] + 0.06, g[3] + 0.06, 0.45), c, g[5], nil, { ghost = true, noShadow = true })
+		part(f, "Ribbon", v(0.45, g[3] + 0.06, g[3] + 0.06), c, g[5], nil, { ghost = true, noShadow = true })
+		for _, s in { -1, 1 } do
+			blob(f, "Bow", v(0.9, 0.5, 0.5), c * cf(s * 0.45, g[3] / 2 + 0.25, 0) * ang(0, 0, s * 24), g[5], nil, { ghost = true, noShadow = true })
+		end
+	end
+	eggNest(f, Eggs.byId.Winter, at * cf(4.6, 0.9, -1.5) * ang(0, 180, 0), rgb(176, 206, 236), { snow, rgb(205, 226, 248) })
+	-- леденцы по бокам и вывеска
+	for _, s in { -1, 1 } do
+		local c = at * cf(s * 9.6, 0.8, -7)
+		for i = 0, 11 do
+			cyl(f, "Candy", 1.1, 1.3, c * cf(0, 0.6 + i * 1.25, 0), if i % 2 == 0 then red else snow)
+		end
+		blob(f, "CandyTop", v(2.2, 2.2, 2.2), c * cf(0, 15.8, 0), gold, M.Metal)
+	end
+	sign(f, "WinterSign", 17, 4, at * cf(0, 14, -7) * ang(0, 180, 0), { { "WINTER EGG", C.white }, { "ONLY UNTIL JANUARY 15", gold } }, red)
+end
+
+-- Кольцо портала; дно на y = 0, проход вдоль Z
+local function moonRing(f, at)
+	for i = 0, 13 do
+		part(f, "RingStone", v(3.4, 1.9, 2.4), at * cf(0, 7.4, 0) * ang(0, 0, i * 360 / 14) * cf(0, 6.6, 0), if i % 2 == 0 then rgb(150, 158, 196) else rgb(96, 102, 146), if i % 2 == 0 then M.Slate else M.Metal)
+		if i % 2 == 0 then
+			moving(part(f, "RingRune", v(1.2, 1, 2.6), at * cf(0, 7.4, 0) * ang(0, 0, i * 360 / 14) * cf(0, 6.6, 0), rgb(120, 255, 240), NEON, { ghost = true }), "blink", 0.7 + i * 0.05)
+		end
+	end
+	cyl(f, "RingSky", 11.8, 0.4, at * cf(0, 7.4, 0) * ang(90, 0, 0), rgb(44, 36, 96), NEON, { ghost = true, t = 0.15 })
+	cyl(f, "RingGlow", 8, 0.6, at * cf(0, 7.4, 0) * ang(90, 0, 0), rgb(110, 220, 255), NEON, { ghost = true, t = 0.35 })
+	part(f, "RingMoon", v(4, 4, 4), at * cf(0, 7.4, 0), rgb(240, 242, 255), NEON, { shape = "ball", ghost = true })
+	light(part(f, "RingLight", v(1, 1, 1), at * cf(0, 7, 4), C.white, nil, { t = 1, ghost = true }), rgb(120, 220, 255), 26, 1.6)
+	prompt(part(f, "Gate", v(1, 1, 1), at * cf(0, 4, 0), C.white, nil, { t = 1, ghost = true }), "MoonPrompt", "Travel", "Moon Portal")
+end
+
+local function buildMoonGate(map)
+	local f = folder(map, "MoonGate")
+	local at = cf(76, 0, 191) * ang(0, 180, 0)
+	cyl(f, "GateRim", 21, 0.7, at * cf(0, 0.3, 0), rgb(120, 220, 255), NEON)
+	cyl(f, "GateFloor", 20, 1, at * cf(0, 0.4, 0), rgb(62, 64, 98))
+	cyl(f, "GateStep", 13, 0.8, at * cf(0, 1.2, 0), rgb(96, 102, 146), M.Slate)
+	moonRing(f, at * cf(0, 1.4, 0))
+	for i = 0, 5 do
+		local c = at * ang(0, 30 + i * 60, 0) * cf(0, 0, 8.6)
+		blob(f, "MoonRock", v(2.4, 1.8, 2.2), c * cf(0, 1.3, 0), rgb(168, 174, 205), M.Slate)
+		part(f, "MoonCrystal", v(0.8, 2.8 + i % 2, 0.8), c * cf(0.6, 2.4, 0) * ang(12, 45, 14), rgb(120, 255, 240), NEON, { ghost = true })
+	end
+	sign(f, "MoonSign", 15, 4.4, at * cf(0, 18.4, 0), { { "MOON", rgb(160, 235, 255) }, { "OPENS AT REBIRTH 1", C.yellow } }, C.purple)
+	part(f, "Exit", v(1, 1, 1), at * cf(0, 4, 11), C.white, nil, { t = 1, ghost = true })
+end
+
+-- Вторая карта: высоко и далеко, чтобы с одной карты не было видно другую
+local function buildMoon(map)
+	local f = folder(map, "Moon")
+	local at = cf(0, 3000, 5000)
+	local r = Random.new(77)
+	local dust, dark, pale, teal = rgb(176, 182, 210), rgb(126, 132, 168), rgb(206, 210, 232), rgb(120, 255, 240)
+	part(f, "Center", v(1, 1, 1), at, C.white, nil, { t = 1, ghost = true })
+	cyl(f, "MoonTop", 160, 6, at * cf(0, -3, 0), dust, M.Slate)
+	cyl(f, "MoonRock", 142, 14, at * cf(0, -12, 0), dark, M.Slate, { noShadow = true })
+	cyl(f, "MoonRock", 104, 16, at * cf(2, -26, 0), rgb(104, 110, 146), M.Slate, { noShadow = true })
+	cyl(f, "MoonRock", 56, 18, at * cf(-2, -42, 3), dark, M.Slate, { noShadow = true })
+	cyl(f, "MoonEdge", 163, 1, at * cf(0, -1.4, 0), teal, NEON)
+	-- край из скал и невидимая стена: с Луны не упасть
+	for i = 0, 29 do
+		local q = at * ang(0, i * 12, 0)
+		blob(f, "EdgeRock", v(18, 7 + r:NextNumber(0, 9), 11), q * cf(0, 1.6, -77) * ang(0, r:NextNumber(-20, 20), 0), if i % 3 == 0 then dark else dust, M.Slate)
+		part(f, "Barrier", v(18, 90, 2), q * cf(0, 44, -76), C.white, nil, { t = 1 })
+	end
+	-- кратеры: вал из камней и тёмное дно
+	for _, c in { { -34, -30, 11 }, { 38, -26, 9 }, { 44, 26, 12 }, { -46, 18, 8 }, { 14, 52, 9 }, { -22, 48, 7 } } do
+		local q = at * cf(c[1], 0, c[2])
+		cyl(f, "CraterFloor", c[3] * 1.7, 0.16, q * cf(0, 0.06, 0), rgb(110, 116, 152), M.Slate, { ghost = true })
+		for i = 0, 11 do
+			blob(f, "CraterRim", v(c[3] * 0.62, 1.5 + (i % 3) * 0.3, 2.4), q * ang(0, i * 30, 0) * cf(0, 0.2, -c[3]), if i % 2 == 0 then pale else dust, M.Slate, { ghost = true })
+		end
+	end
+	for i = 1, 26 do
+		local a, d = r:NextNumber(0, 360), r:NextNumber(28, 68)
+		local q = at * ang(0, a, 0) * cf(0, 0, -d)
+		if i % 3 == 0 then
+			for k = 0, 2 do
+				part(f, "MoonCrystal", v(1.2, 5 - k * 1.3, 1.2), q * cf(k * 1.2, 1.6, k * 0.5) * ang(k * 10, 45, 12 - k * 18), if i % 2 == 0 then teal else C.purple, NEON, { ghost = true })
+			end
+		else
+			blob(f, "MoonStone", v(r:NextNumber(1.6, 4.4), r:NextNumber(1.2, 2.8), r:NextNumber(1.6, 3.6)), q * cf(0, 0.5, 0), if i % 2 == 0 then pale else dark, M.Slate)
+		end
+	end
+	-- портал домой
+	local gate = at * cf(0, 0, 30)
+	cyl(f, "GateStep", 15, 0.8, gate * cf(0, 0.4, 0), rgb(96, 102, 146), M.Metal)
+	moonRing(f, gate * cf(0, 0.8, 0))
+	sign(f, "HomeSign", 12, 3, gate * cf(0, 17.6, 0), { { "BACK TO THE LAB", C.white } }, C.cyan)
+	part(f, "Arrival", v(1, 1, 1), gate * cf(0, 4, -10), C.white, nil, { t = 1, ghost = true })
+	-- яйцо под куполом-полусферой
+	local dome = at * cf(0, 0, -26)
+	cyl(f, "DomeFloor", 32, 0.7, dome * cf(0, 0.3, 0), rgb(62, 64, 98), M.Metal)
+	cyl(f, "DomeRing", 33, 0.5, dome * cf(0, 0.2, 0), teal, NEON)
+	for i = 0, 7 do
+		local q = dome * ang(0, i * 45 + 22.5, 0)
+		for k = 0, 3 do
+			local a = k * 24
+			local rad_, y = math.cos(math.rad(a + 12)) * 16, math.sin(math.rad(a + 12)) * 16
+			part(f, "DomeRib", v(0.7, 7, 0.9), q * cf(0, y, -rad_) * ang(a + 12, 0, 0), C.wallLight, M.Metal, { ghost = true })
+		end
+	end
+	cyl(f, "DomeCap", 5, 1, dome * cf(0, 16.2, 0), C.wallLight, M.Metal, { ghost = true })
+	eggNest(f, Eggs.byId.Lunar, dome * cf(0, 0.7, 0), rgb(150, 158, 196), { teal, rgb(150, 160, 220) })
+	sign(f, "LunarSign", 18, 4, dome * cf(0, 21, 4), { { "LUNAR EGG", teal } }, C.purple)
+	-- флаг, луноход, ракета и витрины
+	local flag = at * cf(-20, 0, 8)
+	cyl(f, "FlagPole", 0.4, 11, flag * cf(0, 5.5, 0), C.white, M.Metal)
+	part(f, "Flag", v(5.4, 3.2, 0.2), flag * cf(2.8, 9.2, 0), C.pink, nil, { ghost = true })
+	blob(f, "FlagLogo", v(1.6, 2, 0.3), flag * cf(2.8, 9.2, 0), C.yellow, nil, { ghost = true, noShadow = true })
+	local rover = at * cf(26, 0, 6) * ang(0, 40, 0)
+	part(f, "RoverBody", v(6, 1.6, 9), rover * cf(0, 2.6, 0), C.white)
+	part(f, "RoverSeat", v(4.4, 2, 2), rover * cf(0, 4.2, 1.6), rgb(80, 88, 130))
+	part(f, "RoverPanel", v(7.6, 0.3, 4), rover * cf(0, 6.6, 3) * ang(14, 0, 0), rgb(50, 90, 200), M.Glass)
+	cyl(f, "RoverMast", 0.5, 4, rover * cf(0, 5, 3.4), C.wallDark)
+	for _, x in { -1, 1 } do
+		for z = -1, 1 do
+			cyl(f, "RoverWheel", 2.8, 1.2, rover * cf(x * 3.5, 1.4, z * 3.2) * ang(0, 0, 90), rgb(56, 58, 82))
+			cyl(f, "RoverHub", 1.2, 1.3, rover * cf(x * 3.5, 1.4, z * 3.2) * ang(0, 0, 90), C.yellow, NEON)
+		end
+	end
+	local rocket = at * cf(-52, 0, -14)
+	cyl(f, "RocketBody", 9, 20, rocket * cf(0, 15, 0), C.white)
+	blob(f, "RocketNose", v(9, 15, 9), rocket * cf(0, 25, 0), C.red)
+	cyl(f, "RocketBand", 9.2, 1.6, rocket * cf(0, 19, 0), C.red)
+	cyl(f, "RocketNozzle", 6, 3, rocket * cf(0, 3.8, 0), rgb(70, 74, 104), M.Metal)
+	blob(f, "RocketWindow", v(4, 4, 1.2), rocket * cf(0, 21.6, 4.2), C.cyan, NEON)
+	for i = 0, 3 do
+		part(f, "RocketFin", v(1, 9, 5), rocket * ang(0, i * 90 + 45, 0) * cf(0, 5.6, -6) * ang(-16, 0, 0), C.red)
+	end
+	display(f, "MoonBunny", at * cf(-13, 0, 18) * ang(0, 150, 0), 1.1)
+	display(f, "UfoPal", at * cf(15, 0, 18) * ang(0, 210, 0), 1.1)
+	-- Земля на небе и звёзды
+	blob(f, "Earth", v(120, 120, 120), at * cf(-190, 150, -330), rgb(60, 140, 235), nil, { ghost = true, noShadow = true })
+	for i = 0, 8 do
+		local q = at * cf(-190, 150, -330) * CFrame.Angles(r:NextNumber(-1, 1), r:NextNumber(2.4, 5.2), 0)
+		blob(f, "EarthLand", v(r:NextNumber(30, 58), r:NextNumber(20, 44), 14), q * cf(0, 0, -55), if i % 3 == 0 then C.white else rgb(90, 200, 110), nil, { ghost = true, noShadow = true })
+	end
+end
+
+------------------------------------------------------------------------ ГОРОД
 local function buildCity(map)
 	local f = folder(map, "City")
 	-- южная улица, лицом к карте
@@ -1699,7 +1872,7 @@ end
 local ZONES = {
 	-- { x, z, радиус }
 	{ 0, 0, 46 }, { -76, -66, 33 }, { 76, -66, 35 }, { 84, 34, 27 }, { 92, 78, 17 }, { -86, 58, 35 },
-	{ 0, 222, 45 }, { -118, 222, 35 }, { 120, 222, 36 }, { 0, 272, 25 },
+	{ 0, 222, 45 }, { -118, 222, 35 }, { 120, 222, 36 }, { 0, 272, 25 }, { -76, 191, 14 }, { 76, 191, 13 },
 }
 local RECTS = {
 	-- { x0, x1, z0, z1 }
@@ -1960,6 +2133,9 @@ function MapBuilder.build()
 	buildSecretLab(map)
 	buildEventZone(map)
 	buildStart(map)
+	buildWinter(map)
+	buildMoonGate(map)
+	buildMoon(map)
 	buildCity(map)
 
 	local bases = folder(map, "Bases")

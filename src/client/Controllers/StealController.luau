@@ -19,7 +19,7 @@ local function myBase(): Instance?
 end
 
 local function buildMarker()
-	local marker = Kit.make("BillboardGui", { Name = "HomeMarker", Size = UDim2.fromOffset(120, 50), StudsOffsetWorldSpace = Vector3.new(0, 30, 0), AlwaysOnTop = true, LightInfluence = 0, Enabled = false, Parent = Kit.gui() })
+	local marker = Kit.make("BillboardGui", { Name = "HomeMarker", Size = UDim2.fromOffset(180, 50), StudsOffsetWorldSpace = Vector3.new(0, 30, 0), AlwaysOnTop = true, LightInfluence = 0, Enabled = false, Parent = Kit.gui() })
 	local text = Kit.text({ Text = "🏠", TextSize = 24, Stroke = 3, Size = UDim2.fromScale(1, 1), Parent = marker })
 	return marker, text
 end
@@ -51,12 +51,12 @@ end
 
 local function watchThief(other: Player)
 	local highlight: Highlight? = nil
-	other:GetAttributeChangedSignal("Carrying"):Connect(function()
+	local function update()
 		if highlight then
 			highlight:Destroy()
 			highlight = nil
 		end
-		if other:GetAttribute("Carrying") and other ~= player and other.Character then
+		if other:GetAttribute("Carrying") and not other:GetAttribute("Cloaked") and other ~= player and other.Character then
 			local h = Instance.new("Highlight")
 			h.FillColor = C.red
 			h.FillTransparency = 0.6
@@ -64,7 +64,9 @@ local function watchThief(other: Player)
 			h.Parent = other.Character
 			highlight = h
 		end
-	end)
+	end
+	other:GetAttributeChangedSignal("Carrying"):Connect(update)
+	other:GetAttributeChangedSignal("Cloaked"):Connect(update) -- плащ прячет и подсветку
 end
 
 function StealController.start()
@@ -81,8 +83,8 @@ function StealController.start()
 			if base and root then
 				local distance = (base.Origin.Position - root.Position).Magnitude
 				marker.Adornee = base.Origin
-				marker.Enabled = distance > 45
-				markerText.Text = `🏠 {math.floor(distance)}m`
+				marker.Enabled = distance > 45 and distance < 1000 -- не с Луны
+				markerText.Text = `🏠 YOUR BASE {math.floor(distance)}m`
 				markerText.TextColor3 = if carrying then C.yellow else C.white
 				if carrying then
 					bannerText.Text = `Carrying {carrying}! Run home: {math.floor(distance)}m`

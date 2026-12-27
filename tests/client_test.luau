@@ -20,7 +20,8 @@ end
 local phone = process.args[2] == "phone"
 -- «scene яйцо вид»: только кадры сцены открытия, 30 в секунду, и список звуков — для видео (tools/preview.mjs scene)
 local scene = process.args[2] == "scene"
-local sim = Sim.new({ viewport = if phone then roblox.Vector2.new(844, 354) else roblox.Vector2.new(1280, 720) })
+-- 27 декабря: открыта новогодняя площадка
+local sim = Sim.new({ epoch = 1766800000, viewport = if phone then roblox.Vector2.new(844, 354) else roblox.Vector2.new(1280, 720) })
 sim.mount("src/shared", "Shared", sim.service("ReplicatedStorage"))
 local server = sim.mount("src/server", "Server", sim.service("ServerScriptService"))
 local client = sim.mount("src/client", "Client", sim.service("ReplicatedFirst"))
@@ -33,10 +34,16 @@ for _, m in server.Services:GetChildren() do
 	S[m.Name] = sim.loaded(m, sctx)
 end
 
+local function noErrors(at)
+	if #sim.errors > 0 then
+		error(at .. ": " .. table.concat(sim.errors, "\n"))
+	end
+end
 local me = sim.join(1, "Player")
 local cctx = { side = "client", player = me }
 sim.run(client.Main, cctx)
 sim.advance(1.5)
+noErrors("client start")
 local gui = me.PlayerGui.GameUI
 local RunService = sim.service("RunService")
 local function frames(n)
@@ -244,7 +251,7 @@ check(#points >= 9, "panel points " .. #points)
 for _, p in points do
 	sim.event(p.Prompt, "Triggered"):fire(me)
 	frames(20)
-	check(gui[p:GetAttribute("Panel")].Visible, "prompt opens " .. p:GetAttribute("Panel"))
+	check(gui[p:GetAttribute("Panel")].Visible, "prompt opens " .. p:GetAttribute("Panel") .. " " .. tostring(p:GetAttribute("Arg")))
 	local egg = p:GetAttribute("Arg")
 	if egg == "Quantum" then
 		check(find(gui.Eggs, "Needs Rebirth 2") ~= nil, "quantum egg is locked")
@@ -253,8 +260,10 @@ for _, p in points do
 		click(find(gui.Eggs, "Needs Rebirth"))
 		check(data().stats.hatched == n, "locked egg does not open")
 		S.EconomyService.set(me, 3.4e6)
+	elseif egg == "Lunar" then
+		check(find(gui.Eggs, "Needs Rebirth 1") ~= nil, "lunar egg is locked")
 	elseif egg then
-		local price = ({ Basic = "$300", Rare = "$3K", Epic = "$25K", Legendary = "$250K", Secret = "$10M" })[egg]
+		local price = ({ Winter = "$60K", Basic = "$300", Rare = "$3K", Epic = "$25K", Legendary = "$250K", Secret = "$10M" })[egg]
 		check(find(gui.Eggs, "OPEN").Label.Text == "OPEN  " .. price, egg .. " prompt selects its own egg")
 	end
 	if egg == "Epic" then
@@ -316,6 +325,85 @@ check(gui.Leaders.Content.Row1.Who.Text == "Player", "leaderboard row")
 click(gui.Leaders.Content.Rebirths)
 click(gui.Leaders.Header.Close)
 
+print("• клиент: награды, снаряжение, магазин")
+local side = gui.Side.Menu
+check(side.Rewards.Badge.Visible, "reward badge")
+click(side.Rewards)
+check(gui.Rewards.Visible and not gui.Side.Visible, "side buttons hide behind a panel")
+shot("rewards")
+click(gui.Rewards.Content.ClaimDaily)
+check(data().daily.streak == 1, "daily reward from the UI")
+check(gui.Rewards.Content.ClaimDaily.Label.Text:find("Next in") ~= nil, "daily is claimed")
+data().gifts.time = 301
+S.PlayerDataService.markDirty(me)
+sim.advance(1)
+click(gui.Rewards.Content.Gift1.Claim)
+check(data().gifts.n == 1, "gift from the UI")
+gui.Rewards.Content.Code.Box.Text = "thief"
+click(gui.Rewards.Content.Code.Redeem)
+check(data().items.Cloak == 2 and gui.Rewards.Content.Code.Box.Text == "", "code from the UI")
+sim.advance(2)
+gui.Rewards.Content.Code.Box.Text = "NEWYEAR"
+click(gui.Rewards.Content.Code.Redeem)
+check(gui:FindFirstChild("Reveal") ~= nil, "egg code plays the egg scene")
+sim.advance(14)
+frames(5)
+click(gui.Rewards.Header.Close)
+S.EconomyService.set(me, 1e10)
+click(side.Gear)
+for _, id in { "Trap", "Laser", "Dog", "Speed", "Hook" } do
+	click(gui.Gear.Content[id].Buy)
+end
+sim.advance(1)
+shot("gear")
+check(data().gear.Dog and data().items.Hook == 1 and gui.Gear.Content.Dog.Buy.Label.Text:find("OWNED") ~= nil, "gear from the UI")
+click(gui.Gear.Header.Close)
+sim.advance(1)
+check(gui.Gadgets.Speed.Visible and gui.Gadgets.Hook.Visible and gui.Gadgets.Cloak.Visible, "gadget buttons")
+click(gui.Gadgets.Speed)
+check(data().items.Speed == nil and me.Character.Humanoid.WalkSpeed > 24, "speed drink from the UI")
+click(gui.Gadgets.Cloak)
+check(me:GetAttribute("Cloaked") == true, "cloak from the UI")
+sim.advance(8)
+check(me:GetAttribute("Cloaked") == nil, "cloak ends")
+shot("hud")
+click(side.Store)
+sim.advance(1)
+shot("store")
+check(gui.Store.Content.DoubleMoney.Buy.Label.Text == "SOON" and gui.Store.Content.CashBig.Visible, "store without ids")
+me:SetAttribute("NoRandom", true)
+sim.advance(0.5)
+check(not gui.Store.Content.CashBig.Visible and gui.Store.Content.VIP.Visible, "restricted region hides money packs")
+click(gui.Store.Header.Close)
+
+print("• клиент: босс и Луна")
+sim.exec(sctx, function() S.BossService.spawn() end)
+sim.advance(1)
+frames(10)
+check(gui.BossHolder.Visible, "boss bar")
+shot("boss")
+me.Character:PivotTo(CFrame.new(sim.workspace.Map.EventZone.Boss.PrimaryPart.Position + Vector3.new(0, 3, -12)))
+sim.advance(8.5)
+frames(5)
+while S.BossService.isAlive() do
+	sim.exec(sctx, function() S.BossService.hit(me, me.Character.HumanoidRootPart.Position) end)
+end
+sim.advance(1)
+check(gui:FindFirstChild("Reveal") ~= nil and data().stats.bosses == 1, "boss egg scene")
+sim.advance(14)
+frames(5)
+check(not gui.BossHolder.Visible, "boss bar hides")
+data().rebirths = 1
+me.Character:PivotTo(CFrame.new(sim.workspace.Map.MoonGate.Exit.Position))
+sim.event(sim.workspace.Map.MoonGate.Gate.MoonPrompt, "Triggered"):fire(me)
+sim.advance(1)
+frames(5)
+check(me.Character.HumanoidRootPart.Position.Y > 250 and sim.workspace.Gravity == 62, "on the moon")
+sim.event(sim.workspace.Map.Moon.Gate.MoonPrompt, "Triggered"):fire(me)
+sim.advance(2)
+check(me.Character.HumanoidRootPart.Position.Y < 50 and math.abs(sim.workspace.Gravity - 196.2) < 0.1, "back home, gravity restored")
+data().rebirths = 0
+
 print("• клиент: щит, кража, переноска")
 S.BaseService.of(me).shieldUntil = 0
 me:SetAttribute("ShieldUntil", 0)
@@ -372,14 +460,70 @@ do
 	me.Character:PivotTo(CFrame.new(0, 3, 160))
 	frames(5)
 	check(lit() > 6, "guide arrows are shown")
-	check(base.model.Origin.YourBase.Enabled, "own base is marked")
+	sim.advance(0.3)
+	check(gui.HomeMarker.Enabled and gui.HomeMarker.Adornee == base.model.Origin, "own base is marked")
 	me.Character:PivotTo(S.BaseService.spawnCFrame(me))
 	frames(5)
-	check(not base.model.Origin.YourBase.Enabled, "marker hides at the base")
+	sim.advance(0.3)
+	check(not gui.HomeMarker.Enabled, "marker hides at the base")
 	check(State.visited and State.goal ~= "Base", "arriving completes the first goal")
 	State.goal = "Base"
 	frames(5)
 	check(lit() == 0, "arrows hide at the target")
+end
+
+print("• клиент: обмен и месть")
+click(side.Trade)
+sim.advance(0.5)
+check(gui.Trade.Content.Lobby.Player1.Who.Text == "Dreamer", "trade list")
+shot("trade_list")
+click(gui.Trade.Content.Lobby.Player1.Ask)
+sim.exec(sctx, function() S.TradeService.answer(bots[2], "1", true) end)
+sim.advance(0.5)
+check(gui.Trade.Content.Deal.Visible, "trade opens")
+do
+	local give = data().specimens[1]
+	local take = S.PlayerDataService.get(bots[2]).specimens[12]
+	local want = take.id
+	for _, d in gui.Trade.Content.Deal.Bag:GetChildren() do
+		if d.Name == give.id then
+			click(d)
+			break
+		end
+	end
+	sim.exec(sctx, function() S.TradeService.offer(bots[2], take.u) end)
+	sim.advance(0.5)
+	shot("trade")
+	click(gui.Trade.Content.Deal.Confirm)
+	sim.exec(sctx, function() S.TradeService.confirm(bots[2]) end)
+	sim.advance(0.5)
+	check(gui.Trade.Content.Deal.Confirm.Label.Text:find("TRADING IN") ~= nil, "countdown")
+	sim.advance(5)
+	check(not gui.Trade.Visible and data().specimens[#data().specimens].id == want, "trade done")
+	sim.exec(sctx, function() S.TradeService.request(bots[3], "1") end)
+	sim.advance(0.3)
+	check(gui:FindFirstChild("TradeInvite") ~= nil, "invite card")
+	shot("invite")
+	click(gui.TradeInvite.ACCEPT)
+	check(gui.Trade.Visible, "accept from the UI")
+	click(gui.Trade.Header.Close)
+	sim.advance(0.5)
+	sim.exec(sctx, function() S.TradeService.request(bots[3], "4") end)
+	sim.advance(0.2)
+	check(S.TradeService.request(bots[2], "3") == true, "closing the panel cancels the trade")
+	sim.exec(sctx, function() S.StealingService.settle(bots[2], me) end)
+	sim.advance(0.5)
+	check(gui.RevengeHolder.Visible, "revenge button")
+	click(gui.RevengeHolder.Revenge)
+	me.Character:PivotTo(CFrame.new(0, 3, 160))
+	frames(5)
+	local lit = 0
+	for _, a in sim.workspace.Guide:GetChildren() do
+		lit += if a.Transparency < 1 then 1 else 0
+	end
+	check(lit > 6, "arrows lead to the thief")
+	shot("revenge")
+	click(gui.RevengeHolder.Revenge)
 end
 
 print("• клиент: способности и движение существ")
@@ -459,12 +603,13 @@ sim.advance(5)
 check(#sim.workspace.ClientFX:GetChildren() == 0, "effects clean up after themselves")
 camera.CFrame = farCamera
 -- эффекты, которые прошлые шаги не задели
-for _, e in { { "Stunned", { from = Vector3.zero, time = 1 } }, { "Alarm", {} }, { "Rebirth", { count = 1 } }, { "Collect", { amount = 5 } }, { "StealSuccess", { id = "Blob" } }, { "Swing", { userId = 1 } }, { "Hatch", { egg = "Quantum", id = "SolarLion" } }, { "LabWork", {} }, { "LabDone", { id = "SlimeKing" } }, { "Purchase", { id = "GalaxyBeast" } }, { "Shield", { position = Vector3.zero } }, { "Crystal", { amount = 5, position = Vector3.zero } }, { "EventStart", { id = "CashRush" } } } do
+for _, e in { { "Stunned", { from = Vector3.zero, time = 1 } }, { "Alarm", {} }, { "Rebirth", { count = 1 } }, { "Collect", { amount = 5 } }, { "StealSuccess", { id = "Blob" } }, { "Swing", { userId = 1 } }, { "Hook", { from = Vector3.zero, to = Vector3.new(0, 0, 9) } }, { "BossSlam", { position = Vector3.zero, radius = 9, time = 0.2 } }, { "Hatch", { egg = "Quantum", id = "SolarLion" } }, { "LabWork", {} }, { "LabDone", { id = "SlimeKing" } }, { "Purchase", { id = "GalaxyBeast" } }, { "Shield", { position = Vector3.zero } }, { "Crystal", { amount = 5, position = Vector3.zero } }, { "EventStart", { id = "CashRush" } } } do
 	sim.exec(sctx, function()
 		S.Net.effect(me, e[1], e[2])
 	end)
 	frames(5)
 end
+sim.advance(1)
 S.EconomyService.set(me, 1e6)
 sim.advance(1)
 click(gui.Left.Menu.Rebirth)
@@ -491,6 +636,7 @@ if outDir then
 	for _, id in { "Blob", "ShadowCat", "ElectricFrog", "CrystalBeast", "FrostFox", "GoldenSpecimen", "PlasmaBeast", "ThunderDrake", "GalaxyCreature", "PhoenixPrime", "TheObserver", "SlimeKing", "GlacierKraken", "NightWatcher", "MechaCrab", "Singularity" } do
 		S.SpecimenService.grant(me, id)
 	end
+	sim.exec(sctx, function() S.BossService.spawn() end)
 	sim.advance(4)
 	frames(60)
 	fs.writeFile(outDir .. "/world.json", serde.encode("json", { parts = partsOf(sim.workspace) }))

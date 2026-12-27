@@ -32,7 +32,7 @@ local function boot(stores, options)
 		S[m.Name] = sim.loaded(m, ctx)
 	end
 	local F = sim.loaded(shared.Formulas, ctx)
-	local world = { sim = sim, S = S, F = F, shared = shared }
+	local world = { ctx = ctx, sim = sim, S = S, F = F, shared = shared }
 
 	-- вызов удалённой функции от имени игрока, как это делает клиент
 	function world.call(player, name, ...)
@@ -704,6 +704,8 @@ test("старые сохранения открываются после обн
 			if k == "quests" then
 				t[k] = nil
 				touched += 1
+			elseif k == "daily" or k == "gifts" or k == "codes" or k == "gear" or k == "items" or k == "extraPads" or k == "receipts" then
+				t[k] = nil
 			elseif type(x) == "table" then
 				strip(x)
 			end
@@ -717,6 +719,7 @@ test("старые сохранения открываются после обн
 	check(d.money >= 123456 and d.pads == 16 and d.rebirths == 3 and d.upgrades.Lab == 2 and #d.specimens == 3, "nothing is lost")
 	check(d.specimens[2].t == "Golden" or d.specimens[2].trait == "Golden", "traits survive")
 	check(d.quests ~= nil and d.quests.list.Buy.p == 0, "quests appear")
+	check(d.daily.streak == 0 and d.gifts.n == 0 and next(d.gear) == nil and d.extraPads == 0, "new fields appear")
 	check(w2.S.BaseService.of(q).model.Stages:FindFirstChild("Floor2") ~= nil, "a full first floor opens the second one")
 	w.clean("old")
 	w2.clean("migration")
@@ -804,7 +807,7 @@ test("полный сервер: 8 игроков, девятый не лома�
 	local late = w.join(10, "Late")
 	check(w.S.BaseService.of(late) ~= nil, "freed base is reused")
 	w.give(late, 5e5)
-	w.sim.advance(4)
+	w.sim.advance(130) -- мировая доска обновляется раз в две минуты
 	check(w.sim.workspace.Map.Leaderboard.Back.Name1.Text == "1. Late" and w.sim.workspace.Map.TopMoney.Back.Name1.Text == "1. Late", "leaderboard")
 	check(w.sim.workspace.Map.TopSteals.Back.Value1.Text == "0", "thief board")
 	w.sim.advance(300)
@@ -817,6 +820,423 @@ test("Studio без доступа к DataStore: игра работает бе�
 	local p = sim.join(1, "Ann")
 	check(sim.data(p) ~= nil, "loads")
 	sim.clean("studio")
+end)
+
+test("награды: вход каждый день, подарки за время, коды, друзья", function()
+	local w = boot({})
+	local a = w.join(1, "Ann")
+	local d = w.data(a)
+	local before = d.money
+	check(w.call(a, "ClaimDaily") == true and d.money == before + 1000 and d.daily.streak == 1, "day 1")
+	w.sim.advance(2)
+	check(w.call(a, "ClaimDaily") == false and d.money == before + 1000, "once a day")
+	for day = 2, 7 do
+		w.sim.time += 86400
+		w.sim.advance(2)
+		local n = #d.specimens
+		local ok, _, egg = w.call(a, "ClaimDaily")
+		check(ok and d.daily.streak == day, "day " .. day)
+		check((day == 4 or day == 7) == (egg ~= nil and egg.egg ~= nil) and #d.specimens == n + (if egg then 1 else 0), "eggs on days 4 and 7")
+	end
+	w.sim.time += 86400
+	w.sim.advance(2)
+	check(w.call(a, "ClaimDaily") and d.daily.streak == 1, "the week starts over")
+	w.sim.time += 3 * 86400
+	w.sim.advance(2)
+	d.daily.streak = 5
+	check(w.call(a, "ClaimDaily") and d.daily.streak == 1, "a missed day resets the streak")
+	-- подарки
+	w.sim.advance(6)
+	check(d.gifts.n == 0 and w.call(a, "ClaimGift") == false, "gift is not ready")
+	w.sim.advance(300)
+	check(w.notified(a, "free gift"), "gift notice")
+	check(w.call(a, "ClaimGift") == true and d.gifts.n == 1, "gift after 5 minutes")
+	w.sim.advance(2)
+	check(w.call(a, "ClaimGift") == false and d.gifts.n == 1, "second gift needs 15 minutes")
+	w.sim.time += 86400
+	w.sim.advance(6)
+	check(d.gifts.n == 0 and d.gifts.time < 60, "gifts reset at midnight")
+	-- коды
+	before = d.money
+	check(w.call(a, "RedeemCode", " welcome ") == true and d.money > before, "code works in any case")
+	w.sim.advance(2)
+	before = d.money
+	check(w.call(a, "RedeemCode", "WELCOME") == false and d.money == before, "code works once")
+	w.sim.advance(2)
+	check(w.call(a, "RedeemCode", "NOPE") == false, "unknown code")
+	w.sim.advance(2)
+	check(w.call(a, "RedeemCode", "THIEF") == true and d.items.Cloak == 2, "item code")
+	-- друзья
+	w.give(a, 1000)
+	w.call(a, "BuySpecimen", "Blob")
+	w.sim.advance(1)
+	local alone = w.S.EconomyService.incomePerSecond(a)
+	w.sim.friends["1-2"] = true
+	local b = w.join(2, "Bob")
+	w.sim.advance(1)
+	check(alone > 0 and math.abs(w.S.EconomyService.incomePerSecond(a) - alone * 1.1) < 1e-6 and a:GetAttribute("Boost") > 1.09, "friend bonus")
+	w.sim.leave(b)
+	w.sim.advance(3)
+	check(math.abs(w.S.EconomyService.incomePerSecond(a) - alone) < 1e-6, "bonus ends when the friend leaves")
+	w.clean("rewards")
+end)
+
+test("промокод с датой окончания и сезонное яйцо", function()
+	local w = boot({}, { epoch = 1766800000 }) -- 27 декабря 2025
+	local a = w.join(1, "Ann")
+	check(w.sim.workspace.Map:FindFirstChild("Winter") ~= nil, "winter spot is open")
+	w.give(a, 1e5)
+	local ok, _, egg = w.call(a, "OpenEgg", "Winter")
+	check(ok and egg.egg == "Winter", "winter egg opens in December")
+	w.sim.advance(2)
+	check(w.call(a, "RedeemCode", "NEWYEAR") == true, "new year code")
+	w.clean("winter")
+	local s = boot({}, { epoch = 1800000000 }) -- 15 января 2027, утро
+	local b = s.join(1, "Ann")
+	check(s.sim.workspace.Map:FindFirstChild("Winter") ~= nil and s.call(b, "RedeemCode", "NEWYEAR") == true, "last day")
+	s.sim.time += 2 * 86400
+	s.sim.advance(2)
+	s.give(b, 1e5)
+	check(s.call(b, "OpenEgg", "Winter") == false and s.data(b).money == 1e5, "season is over")
+	local c = s.join(2, "Bob")
+	check(s.call(c, "RedeemCode", "NEWYEAR") == false, "code has expired")
+	local off = boot({})
+	check(off.sim.workspace.Map:FindFirstChild("Winter") == nil, "no winter spot in November")
+end)
+
+test("охрана базы: капкан, лазер, пёс; гаджеты вора", function()
+	local w = boot({})
+	local a, b = w.join(1, "Ann"), w.join(2, "Bob")
+	local Stun = w.S.CharacterService.isStunned
+	check(w.call(a, "BuyGear", "Trap") == false and w.data(a).gear.Trap == nil, "no money, no trap")
+	w.give(a, 1e9)
+	for _, id in { "Trap", "Laser", "Dog" } do
+		w.sim.advance(0.3)
+		check(w.call(a, "BuyGear", id) == true, "buy " .. id)
+	end
+	w.sim.advance(0.3)
+	local money = w.data(a).money
+	check(w.call(a, "BuyGear", "Dog") == false and w.data(a).money == money, "defense is bought once")
+	local base = w.S.BaseService.of(a)
+	check(base.model:FindFirstChild("Defense") ~= nil and base.model.Defense:FindFirstChild("GuardDog") ~= nil, "defense stands on the base")
+	w.call(a, "BuySpecimen", "Blob")
+	local function at(x, z) return (base.origin * CFrame.new(x, 3, z)).Position end
+	-- хозяина не трогает
+	w.move(a, at(0, 14))
+	w.sim.advance(1)
+	check(not Stun(a), "the owner is safe")
+	w.move(a, at(10, -20))
+	-- капкан
+	w.unshield(a)
+	w.move(b, at(0, 14))
+	w.sim.advance(0.3)
+	check(Stun(b) and w.notified(b, "bear trap"), "trap catches")
+	w.sim.advance(4)
+	check(not Stun(b), "trap is closed for a while")
+	w.sim.advance(16.5)
+	check(Stun(b), "trap rearms")
+	w.move(b, Vector3.new(0, 3, 100))
+	w.sim.advance(4)
+	-- плащ: капкан не видит
+	w.S.GearService.addItem(b, "Cloak", 1)
+	check(w.call(b, "UseGadget", "Cloak") == true and b.Character.HumanoidRootPart ~= nil and w.data(b).items.Cloak == nil, "cloak is used up")
+	w.sim.advance(20)
+	w.unshield(a)
+	w.S.GearService.addItem(b, "Cloak", 1)
+	w.call(b, "UseGadget", "Cloak")
+	w.move(b, at(0, -6))
+	w.sim.advance(1)
+	check(not Stun(b), "traps don't see the cloak")
+	w.sim.advance(8)
+	check(Stun(b) and b:GetAttribute("Cloaked") == nil, "cloak ends")
+	w.sim.advance(4)
+	-- лазер
+	w.move(b, at(6, 25.4))
+	w.sim.advance(6)
+	check(w.notified(b, "Zapped"), "laser stuns")
+	-- пёс гонится за вором
+	w.move(b, w.byPad(a))
+	w.unshield(a)
+	w.sim.advance(3)
+	local prompt = w.promptOf(a, 1)
+	w.hold(b, prompt, 3)
+	w.sim.advance(0.1)
+	check(w.S.StealingService.isCarrying(b), "stealing")
+	w.sim.advance(3)
+	check(not w.S.StealingService.isCarrying(b) and w.notified(b, "dog bit"), "dog bites the thief")
+	check(w.data(a).specimens[1] ~= nil, "specimen returns")
+	-- снаряжение остаётся после rebirth и перезахода
+	w.give(a, 1e9)
+	w.sim.advance(1)
+	w.S.RebirthService.rebirth(a)
+	check(w.data(a).rebirths == 1 and w.data(a).gear.Dog == true, "defense survives rebirth")
+	w.sim.leave(a)
+	w.sim.advance(3)
+	check(base.model:FindFirstChild("Defense") == nil, "base is cleared")
+	a = w.join(1, "Ann")
+	w.sim.advance(1)
+	check(w.data(a).gear.Laser == true and w.S.BaseService.of(a).model:FindFirstChild("Defense") ~= nil, "defense is saved")
+	-- гаджеты
+	w.give(b, 1e5)
+	w.sim.advance(3)
+	check(w.call(b, "UseGadget", "Hook") == false, "nothing to use")
+	check(w.call(b, "BuyGear", "Hook") == true, "buy a hook")
+	w.move(b, Vector3.new(0, 3, 60))
+	w.sim.advance(1)
+	w.sim.wall = 20
+	check(w.call(b, "UseGadget", "Hook") == true, "hook")
+	local z = b.Character.HumanoidRootPart.Position.Z
+	check(math.abs(z - 43) < 0.1, "hook stops before the wall " .. z)
+	w.sim.wall = nil
+	w.S.GearService.addItem(b, "Hook", 20)
+	check(w.data(b).items.Hook == 9, "at most nine")
+	w.sim.advance(1)
+	check(w.call(b, "UseGadget", "Hook") == false and w.data(b).items.Hook == 9, "cooldown")
+	w.sim.advance(1)
+	w.S.GearService.addItem(b, "Speed", 1)
+	local walk = b.Character.Humanoid.WalkSpeed
+	w.call(b, "UseGadget", "Speed")
+	check(b.Character.Humanoid.WalkSpeed > walk * 1.4, "speed drink")
+	w.sim.advance(7)
+	check(math.abs(b.Character.Humanoid.WalkSpeed - walk) < 0.01, "speed ends")
+	check(w.call(b, "UseGadget", "Dog") == false and w.call(b, "BuyGear", "Nope") == false, "bad ids")
+	w.clean("gear")
+end)
+
+test("гаджеты при краже не считаются читом; месть", function()
+	local w = boot({})
+	local a, b = w.join(1, "Ann"), w.join(2, "Bob")
+	w.give(a, 1000)
+	w.call(a, "BuySpecimen", "Blob")
+	w.give(b, 1000)
+	w.call(b, "BuySpecimen", "Blob")
+	w.sim.advance(1)
+	w.unshield(a)
+	w.move(b, w.byPad(a))
+	w.sim.advance(0.5)
+	w.hold(b, w.promptOf(a, 1), 3)
+	w.S.GearService.addItem(b, "Hook", 1)
+	w.S.GearService.addItem(b, "Speed", 1)
+	w.sim.advance(1)
+	check(w.call(b, "UseGadget", "Hook") == true, "hook while carrying")
+	w.sim.advance(0.5)
+	check(w.S.StealingService.isCarrying(b), "hook is not a teleport cheat")
+	check(w.call(b, "UseGadget", "Speed") == true, "speed while carrying")
+	w.walk(b, w.home(b))
+	w.sim.advance(1)
+	check(#w.data(b).specimens == 2, "stolen with gadgets")
+	check(a:GetAttribute("RevengeId") == 2 and a:GetAttribute("RevengeName") == "Bob", "victim can take revenge")
+	-- месть
+	w.unshield(b)
+	w.move(a, w.byPad(b))
+	w.sim.advance(0.5)
+	w.hold(a, w.promptOf(b, 1), 3)
+	w.sim.advance(0.2)
+	w.walk(a, w.home(a))
+	w.sim.advance(1)
+	check(w.notified(a, "Revenge!") and b:GetAttribute("RevengeId") == nil, "revenge pays and does not loop")
+	w.clean("revenge")
+end)
+
+test("обмен: согласие, подмена, отмена, проверки", function()
+	local w = boot({})
+	local a, b, c = w.join(1, "Ann"), w.join(2, "Bob"), w.join(3, "Cat")
+	local A, B = w.data(a), w.data(b)
+	w.S.SpecimenService.grant(a, "Blob")
+	w.S.SpecimenService.grant(a, "ShadowCat", "Golden")
+	w.S.SpecimenService.grant(b, "GalaxyCreature")
+	local a1, a2, b1 = A.specimens[1].u, A.specimens[2].u, B.specimens[1].u
+	check(w.call(a, "TradeRequest", "1") == false and w.call(b, "TradeRequest", "99") == false, "bad targets")
+	w.sim.advance(1.1)
+	check(w.call(b, "TradeAnswer", "1", true) == false, "no request to accept")
+	check(w.call(a, "TradeRequest", "2") == true, "request")
+	w.sim.advance(0.5)
+	check(w.call(c, "TradeAnswer", "1", true) == false, "someone else can't accept")
+	check(w.call(b, "TradeAnswer", "1", true) == true, "accept")
+	check(w.call(c, "TradeRequest", "1") == false, "busy")
+	check(w.call(a, "TradeConfirm") == false, "empty trade")
+	check(w.call(a, "TradeOffer", a2) == true and w.call(b, "TradeOffer", b1) == true, "offers")
+	check(w.call(a, "TradeOffer", 999) == false, "not mine")
+	w.sim.advance(0.5)
+	check(w.call(a, "TradeConfirm") == true, "first confirm")
+	w.sim.advance(5)
+	check(#A.specimens == 2 and A.specimens[2].id == "ShadowCat", "one confirm is not enough")
+	w.call(b, "TradeConfirm")
+	w.sim.advance(1)
+	-- подмена во время отсчёта
+	check(w.call(b, "TradeOffer", b1) == true, "remove during the countdown")
+	w.sim.advance(6)
+	check(#A.specimens == 2 and #B.specimens == 1, "any change stops the trade")
+	w.call(b, "TradeOffer", b1)
+	w.call(a, "TradeConfirm")
+	w.call(b, "TradeConfirm")
+	w.sim.advance(1)
+	check(#A.specimens == 2, "countdown")
+	w.sim.advance(5)
+	check(A.specimens[2].id == "GalaxyCreature" and B.specimens[1].id == "ShadowCat" and B.specimens[1].t == "Golden", "swapped with the trait")
+	check(#A.specimens == 2 and #B.specimens == 1, "nothing duplicated")
+	check(B.index.ShadowCat ~= nil, "index")
+	-- продал предложенное до обмена
+	w.call(a, "TradeRequest", "2")
+	w.sim.advance(0.5)
+	w.call(b, "TradeAnswer", "1", true)
+	w.call(a, "TradeOffer", a1)
+	w.sim.advance(0.5)
+	w.call(a, "TradeConfirm")
+	w.call(b, "TradeConfirm")
+	w.call(a, "SellSpecimen", a1)
+	w.sim.advance(6)
+	check(#B.specimens == 1 and #A.specimens == 1, "sold specimen is not traded")
+	-- отмена и выход
+	w.sim.advance(1)
+	w.call(a, "TradeRequest", "2")
+	w.sim.advance(0.5)
+	w.call(b, "TradeAnswer", "1", true)
+	w.sim.leave(b)
+	w.sim.advance(2)
+	check(w.notified(a, "left"), "partner left")
+	check(w.call(a, "TradeRequest", "3") == true, "free again")
+	w.sim.advance(1.1)
+	check(w.call(c, "TradeRequest", "1") == true, "mutual request accepts")
+	check(w.call(c, "TradeCancel") == true and w.call(a, "TradeOffer", A.specimens[1].u) == false, "cancel")
+	b = w.join(2, "Bob")
+	check(#w.data(b).specimens == 1 and w.data(b).specimens[1].id == "ShadowCat", "trade is saved")
+	w.clean("trade")
+end)
+
+test("босс: расписание, удары, награды", function()
+	local w = boot({})
+	local a, b = w.join(1, "Ann"), w.join(2, "Bob")
+	check(not w.S.BossService.isAlive(), "no boss at start")
+	w.sim.advance(425)
+	check(w.S.BossService.isAlive() and w.notified(a, "Event Zone"), "boss comes by itself")
+	local at = w.sim.workspace.Map.EventZone.Boss.PrimaryPart.Position
+	local hp = w.sim.workspace:GetAttribute("BossHp")
+	check(hp == 56, "hp grows with players")
+	w.S.BossService.hit(b, Vector3.new(0, 3, 0))
+	check(w.sim.workspace:GetAttribute("BossHp") == hp, "too far")
+	w.move(a, at + Vector3.new(0, 3, -14))
+	w.sim.advance(20)
+	local n = 0
+	for _, l in w.sim.log do
+		n += if l.remote == "Effect" and l.args[1] == "Stunned" and l.player == a then 1 else 0
+	end
+	check(n > 0, "slam stuns")
+	local money, eggs = w.data(a).money, #w.data(a).specimens
+	w.S.BossService.hit(b, at + Vector3.new(0, 3, -10))
+	for _ = 1, 100 do
+		w.S.BossService.hit(a, at + Vector3.new(0, 3, -10))
+	end
+	w.sim.advance(1)
+	check(not w.S.BossService.isAlive() and w.sim.workspace:GetAttribute("BossHp") == nil, "defeated")
+	check(w.data(a).money >= money + 5000 and #w.data(a).specimens == eggs + 1, "best fighter gets an egg")
+	check(w.notified(b, "Boss reward") and #w.data(b).specimens == 0, "everyone gets money")
+	w.sim.advance(900)
+	check(w.S.BossService.isAlive(), "next boss")
+	w.sim.advance(185)
+	check(not w.S.BossService.isAlive() and w.sim.workspace.Map.EventZone:FindFirstChild("Boss") == nil, "boss leaves")
+	w.clean("boss")
+end)
+
+test("Луна: доступ, кристаллы, возвращение", function()
+	local w = boot({})
+	local a = w.join(1, "Ann")
+	local gate = w.sim.workspace.Map.MoonGate
+	local function use(g) w.sim.event(g.Gate.MoonPrompt, "Triggered"):fire(a); w.sim.advance(0.5) end
+	w.move(a, gate.Exit.Position)
+	use(gate)
+	check(a.Character.HumanoidRootPart.Position.Y < 50 and w.notified(a, "Rebirth 1"), "needs a rebirth")
+	w.data(a).rebirths = 1
+	use(gate)
+	check(a.Character.HumanoidRootPart.Position.Y > 250 and a:GetAttribute("OnMoon") == true, "travel")
+	check(a.Character.Humanoid.JumpHeight == 22, "high jump")
+	w.sim.advance(60)
+	local crystals = w.sim.workspace.Map.Moon.Crystals:GetChildren()
+	check(#crystals > 5 and #crystals <= 14, "crystals " .. #crystals)
+	local money = w.data(a).money
+	w.move(a, crystals[1].Position)
+	w.sim.advance(1)
+	check(w.data(a).money > money, "crystal pays")
+	w.give(a, 2e6)
+	local ok, _, egg = w.call(a, "OpenEgg", "Lunar")
+	check(ok and egg.egg == "Lunar", "lunar egg")
+	use(w.sim.workspace.Map.Moon)
+	check(a.Character.HumanoidRootPart.Position.Y < 50 and a:GetAttribute("OnMoon") == nil and a.Character.Humanoid.JumpHeight < 10, "return")
+	use(gate)
+	w.S.CharacterService.goHome(a)
+	w.sim.advance(1)
+	w.move(a, w.home(a))
+	w.sim.advance(1)
+	check(a:GetAttribute("OnMoon") == nil, "leaving another way also counts")
+	w.clean("moon")
+end)
+
+test("Robux: геймпассы, чеки, правила страны", function()
+	local w = boot({})
+	local Products = w.sim.loaded(w.shared.Config.Products, w.ctx)
+	local Granted, Later = "PurchaseGranted", "NotProcessedYet"
+	for i, p in Products.passes do p.id = 100 + i end
+	for i, p in Products.products do p.id = 200 + i end
+	w.sim.passes["1-101"] = true
+	local a = w.join(1, "Ann")
+	w.S.SpecimenService.grant(a, "Blob")
+	w.sim.advance(1)
+	check(a:GetAttribute("PassDoubleMoney") == true and a:GetAttribute("Boost") == 2, "owned pass works")
+	check(a:GetAttribute("NoRandom") == false, "policy")
+	local pads = w.data(a).pads
+	local cost = w.F.padCost(pads, 0)
+	local market = w.sim.service("MarketplaceService")
+	local bought = w.sim.event(market, "PromptGamePassPurchaseFinished")
+	bought:fire(a, 104, false)
+	w.sim.advance(0.5)
+	check(w.data(a).pads == pads, "cancelled purchase gives nothing")
+	bought:fire(a, 104, true)
+	bought:fire(a, 104, true)
+	w.sim.advance(0.5)
+	check(w.data(a).pads == pads + 4 and w.F.padCost(w.data(a).pads, w.data(a).extraPads) == cost, "extra pads once, price is the same")
+	-- чеки
+	local function pay(id, product)
+		local out
+		w.sim.exec({ side = "server" }, function()
+			out = market.ProcessReceipt({ PlayerId = 1, ProductId = product, PurchaseId = id })
+		end)
+		w.sim.advance(8)
+		return out and out.Name
+	end
+	local function near(x, y) return math.abs(x - y) < 100 end
+	local money = w.data(a).money
+	local pack = w.F.reward(Products.products[1], w.S.EconomyService.incomePerSecond(a))
+	check(pay("r1", 201) == Granted and near(w.data(a).money, money + pack), "money pack " .. w.data(a).money - money)
+	money = w.data(a).money
+	check(pay("r1", 201) == Granted and near(w.data(a).money, money), "the same receipt pays once")
+	check(pay("r2", 999) == Later, "unknown product")
+	w.sim.advance(10)
+	w.sim.storeFails = 50
+	money = w.data(a).money
+	w.sim.warnings = {}
+	check(pay("r3", 201) ~= Granted, "no confirmation without a save")
+	w.sim.storeFails = 0
+	w.sim.advance(70)
+	money = w.data(a).money
+	check(pay("r3", 201) == Granted and near(w.data(a).money, money), "retry confirms without a second payout")
+	local luck = w.S.EggService.luckOf(a)
+	check(pay("r4", 204) == Granted and math.abs(w.S.EggService.luckOf(a) - luck * 1.5) < 1e-6, "server luck")
+	w.sim.advance(901)
+	check(w.S.EggService.luckOf(a) == luck, "luck ends")
+	-- автосбор
+	bought:fire(a, 103, true)
+	w.sim.advance(1)
+	local earned = w.data(a).stats.earned
+	w.sim.advance(20)
+	check(w.data(a).stats.earned > earned, "auto collect")
+	-- перезаход: платформы не удваиваются
+	w.sim.passes["1-104"] = true
+	w.sim.leave(a)
+	w.sim.advance(3)
+	w.sim.policy = { ArePaidRandomItemsRestricted = true }
+	a = w.join(1, "Ann")
+	check(w.data(a).pads == pads + 4 and a:GetAttribute("NoRandom") == true, "pads are not given twice")
+	w.clean("store")
 end)
 
 if only and passed + failed == 0 then

@@ -7,7 +7,7 @@ local C = Kit.C
 local make = Kit.make
 
 return function()
-	local panel = Kit.panel("Events", "🎉 SERVER EVENTS", C.purple, Vector2.new(740, 480))
+	local panel = Kit.panel("Events", "🎉 SERVER EVENTS", C.purple, Vector2.new(740, 540))
 	local c = panel.content
 	local head = make("Frame", { Name = "Head", Size = UDim2.new(1, 0, 0, 70), BackgroundColor3 = C.cardDark, Parent = c }, { Kit.corner(14), Kit.stroke(3, C.yellow) })
 	local status = Kit.text({ Name = "Status", Text = "", TextSize = 28, TextColor3 = C.yellow, Size = UDim2.new(1, -20, 1, -16), Position = UDim2.fromOffset(10, 8), Parent = head })
@@ -22,7 +22,11 @@ return function()
 		local live = Kit.text({ Text = "LIVE", TextSize = 26, TextColor3 = C.green, Visible = false, Size = UDim2.fromOffset(110, 40), Position = UDim2.new(1, -124, 0, 15), Parent = f })
 		rows[e.id] = { e = e, border = border, live = live }
 	end
+	local boss = Kit.card({ Name = "Boss", BackgroundColor3 = C.cardDark, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 56), Parent = c })
+	local bossText = Kit.text({ Text = "", TextSize = 22, Size = UDim2.new(1, -20, 1, -12), Position = UDim2.fromOffset(10, 6), Parent = boss })
 	local function refresh()
+		local now = workspace:GetServerTimeNow()
+		bossText.Text = if workspace:GetAttribute("BossHp") then `👹 {workspace:GetAttribute("BossName")} is in the Event Zone! Hit it!` else `👹 Next boss in {Format.time(math.max(0, (workspace:GetAttribute("BossNext") or now) - now))}. Everyone who hits it gets paid!`
 		local active, left = State.event()
 		status.Text = if active then `{active.icon} {active.name} is live!  {Format.time(left)}` else `Next event in {Format.time(left)}`
 		for _, r in rows do

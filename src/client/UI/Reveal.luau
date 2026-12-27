@@ -397,4 +397,19 @@ function Reveal.play(options: any)
 	finish()
 end
 
+-- Забрать награду: если внутри яйцо, сразу показать, кто вылупился
+local claiming = false
+function Reveal.claim(name: string, ...): boolean
+	if claiming or Reveal.playing then
+		return false
+	end
+	claiming = true
+	local ok, data = Kit.call(name, ...)
+	claiming = false
+	if ok and data and data.egg then
+		task.spawn(Reveal.play, data)
+	end
+	return ok
+end
+
 return Reveal

@@ -245,7 +245,11 @@ local handlers: { [string]: (any) -> () } = {
 	-- яйцо открыли — над гнездом вылупляется существо; видят все рядом
 	Hatch = function(p)
 		local map = (workspace :: any).Map
-		local egg = map.Eggs:FindFirstChild(p.egg .. "Egg") or map.SecretLab:FindFirstChild(p.egg .. "Egg")
+		local egg
+		for _, place in { "Eggs", "SecretLab", "Moon", "Winter" } do
+			local folder = map:FindFirstChild(place)
+			egg = egg or (folder and folder:FindFirstChild(p.egg .. "Egg"))
+		end
 		if egg and FX.near(egg.Shell.Position, 120) then
 			hatch(p, egg.Shell.Position + Vector3.new(0, egg.Shell.Size.Y / 2 + 0.5, 0))
 		end
@@ -285,6 +289,64 @@ local handlers: { [string]: (any) -> () } = {
 				task.delay(i * 0.25, FX.ring, at, if i == 1 then C.yellow else C.pink, 26, 0.9)
 			end
 		end
+	end,
+	Hook = function(p)
+		if FX.near(p.from, 120) then
+			energy(p.from, p.to, C.teal, 0.5)
+			FX.ring(p.to - Vector3.new(0, 2.8, 0), C.teal, 9, 0.4)
+			Sounds.at("swing", p.to)
+		end
+	end,
+	BossSpawn = function(p)
+		if FX.near(p.position, 260) then
+			FX.beam(p.position, C.red, 80, 14, 2)
+			FX.ring(p.position, C.red, 60, 1.4)
+			Sounds.at("quake", p.position)
+		end
+	end,
+	BossHit = function(p)
+		if FX.near(p.position, 90) then
+			FX.burst(p.position, C.yellow, 10, 16)
+			Sounds.at("hit", p.position)
+		end
+	end,
+	-- круг на земле заполняется, пока босс замахивается: успей отбежать или подпрыгнуть
+	BossSlam = function(p)
+		if not FX.near(p.position, 200) then
+			return
+		end
+		local floor = CFrame.new(p.position + Vector3.new(0, 0.3, 0)) * CFrame.Angles(0, 0, math.pi / 2)
+		local d = p.radius * 2
+		local rim = FX.part(Vector3.new(0.12, d, d), floor, C.red, p.time, Enum.PartType.Cylinder)
+		rim.Transparency = 0.75
+		local fill = FX.part(Vector3.new(0.2, 1, 1), floor, C.orange, p.time, Enum.PartType.Cylinder)
+		fill.Transparency = 0.5
+		FX.tween(fill, p.time, { Size = Vector3.new(0.2, d, d) }, Enum.EasingStyle.Linear)
+		task.wait(p.time)
+		FX.ring(p.position + Vector3.new(0, 0.4, 0), C.yellow, d * 1.3, 0.5)
+		FX.burst(p.position + Vector3.new(0, 1, 0), C.orange, 30, 30)
+		Sounds.at("quake", p.position)
+	end,
+	BossDown = function(p)
+		if FX.near(p.position, 260) then
+			for i = 0, 3 do
+				task.delay(i * 0.2, FX.burst, p.position + Vector3.new(0, 3 + i * 4, 0), if i % 2 == 0 then C.yellow else C.red, 40, 30)
+			end
+			FX.beam(p.position, C.yellow, 90, 16, 1.6)
+			Sounds.at("burst", p.position)
+		end
+	end,
+	-- яйцо, которое игрок не открывал сам: приз лучшему бойцу с боссом
+	FreeEgg = function(p)
+		while Reveal.playing do
+			task.wait(0.3)
+		end
+		Kit.close()
+		Reveal.play(p)
+	end,
+	TradeDone = function()
+		Sounds.play("quest")
+		burst(C.blue, 40)
 	end,
 	Swing = function(p)
 		local other = Players:GetPlayerByUserId(p.userId)

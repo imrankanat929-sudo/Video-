@@ -38,6 +38,7 @@ type Entry = {
 	rig: any, stride: number, actAt: number, actTime: number, hues: { BasePart }, born: number,
 	eyes: { any }, chest: SpecialMesh?, aura: ParticleEmitter?, height: number, rarity: number, color: Color3, ability: string?, display: boolean,
 	pos: Vector3, goal: Vector3?, yaw: number, yawGoal: number, roam: number, actUntil: number, greeted: boolean, landed: boolean,
+	guard: CFrame?, -- место будки, если это сторожевой пёс
 	jumpAt: number, sinkAt: number, sinkDepth: number, blinkAt: number, closed: boolean, wideUntil: number, eyeScale: number, nextFx: number,
 }
 local entries: { [Model]: Entry } = {}
@@ -133,6 +134,7 @@ local function add(instance: Instance)
 		phase = (root.Position.X * 0.37 + root.Position.Z * 0.73) % 10, rig = Poses.rig(model), stride = 0, actAt = 0, actTime = 1, hues = {}, born = if display then 0 else now,
 		eyes = {}, height = height, rarity = order, color = color, ability = Abilities[info.id], display = display,
 		aura = if carried or display then nil else rarityAura(root, order, color),
+		guard = if model.Name == "GuardDog" then root.CFrame else nil,
 		pos = Vector3.zero, yaw = 0, yawGoal = 0, roam = if display then 0 else math.clamp(2.6 - height * 0.2, 0.7, 1.7), actUntil = now + 1 + math.random() * 3, greeted = false, landed = display,
 		jumpAt = 0, sinkAt = 0, sinkDepth = 0, blinkAt = now + math.random() * 4, closed = false, wideUntil = 0, eyeScale = 1, nextFx = now + 4 + math.random() * 10,
 	}
@@ -289,6 +291,11 @@ function SpecimenController.step()
 	local mine = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local me = mine and mine.Position
 	for _, e in entries do
+		-- сторожевой пёс: сервер шлёт точку, сюда добегаем плавно
+		if e.guard then
+			local follow = e.model:GetAttribute("Follow") :: CFrame?
+			e.origin = e.origin:Lerp(follow or e.guard, math.min(1, dt * 10))
+		end
 		local position = if e.carried then e.root.Position else e.origin.Position
 		local distance = (position - eye).Magnitude
 		if e.aura and frame % 15 == 0 then
@@ -323,6 +330,9 @@ function SpecimenController.step()
 				end
 				if distance < LIMB_RANGE then
 					stride = behave(e, now, dt, me, distance)
+					if e.guard and e.model:GetAttribute("Follow") then
+						stride, e.yaw = 1, 0
+					end
 				end
 			end
 			e.stride += (stride - e.stride) * math.min(1, dt * 8) -- шаг разгоняется и гаснет плавно

@@ -31,7 +31,7 @@ end
 
 local EVENTS = {}
 for _, n in { "PlayerAdded", "PlayerRemoving", "CharacterAdded", "Died", "Activated", "MouseEnter", "MouseLeave", "Triggered",
-	"PromptButtonHoldBegan", "RenderStepped", "Heartbeat", "PreSimulation", "Stepped", "Loaded", "AncestryChanged", "ChildAdded", "Completed" } do
+	"PromptButtonHoldBegan", "RenderStepped", "Heartbeat", "PreSimulation", "Stepped", "Loaded", "AttributeChanged", "InputBegan", "AncestryChanged", "ChildAdded", "Completed", "PromptGamePassPurchaseFinished", "PromptProductPurchaseFinished", "FocusLost" } do
 	EVENTS[n] = true
 end
 
@@ -46,11 +46,12 @@ local EXTRA = {
 	BillboardGui = { Adornee = false },
 	BasePart = { AssemblyLinearVelocity = roblox.Vector3.zero },
 	ViewportFrame = { CurrentCamera = false },
+	MarketplaceService = { ProcessReceipt = false },
 }
 -- свойства, которых нет в базе, но они существуют в движке
 local KNOWN = { Character = true, LocalPlayer = true, CurrentCamera = true, ViewportSize = true, PrimaryPart = true, Part0 = true, Part1 = true,
 	AssemblyLinearVelocity = true, Adornee = true, OnServerInvoke = true, WalkSpeed = true, JumpHeight = true, UseJumpPower = true, UserId = true,
-	DisplayName = true, CharacterAutoLoads = true, Transform = true, Transparency = true }
+	ProcessReceipt = true, DisplayName = true, CharacterAutoLoads = true, Transform = true, Transparency = true }
 
 local function ancestry(class: string)
 	local out, c = {}, class
@@ -441,6 +442,9 @@ function Sim.new(options: any?)
 			if r.signals["attr" .. k] then
 				r.signals["attr" .. k]:fire()
 			end
+			if r.signals.AttributeChanged then
+				r.signals.AttributeChanged:fire(k)
+			end
 		end
 	end
 	function methods.GetAttributeChangedSignal(o, k) return eventOf(o, "attr" .. k) end
@@ -576,9 +580,24 @@ function Sim.new(options: any?)
 		end
 		return nil
 	end
+	-- друзья, правила страны, покупки: ответы задаёт тест
+	sim.friends, sim.policy, sim.passes = {}, { ArePaidRandomItemsRestricted = false }, {}
+	function methods.IsFriendsWithAsync(o, id)
+		return sim.friends[o.UserId .. "-" .. id] == true or sim.friends[id .. "-" .. o.UserId] == true
+	end
+	function methods.GetNameFromUserIdAsync(_, id) return "User" .. id end
+	function methods.GetPolicyInfoForPlayerAsync() return sim.policy end
+	function methods.UserOwnsGamePassAsync(_, user, pass) return sim.passes[user .. "-" .. pass] == true end
+	function methods.PromptGamePassPurchase(_, _, id) sim.prompted = id end
+	function methods.PromptProductPurchase(_, _, id) sim.prompted = id end
+	function methods.GetProductInfoAsync() return { PriceInRobux = 99 } end
+	-- луч: тест задаёт, на каком расстоянии стена
+	function methods.Raycast(_, from, direction)
+		return if sim.wall then { Position = from + direction.Unit * sim.wall } else nil
+	end
 	function methods.IsServer() return current == nil or current.side == "server" end
 	function methods.IsStudio() return sim.studio end
-	function methods.GetServerTimeNow() return 1.7e9 + sim.time end
+	function methods.GetServerTimeNow() return (options.epoch or 1.7e9) + sim.time end
 	local guid = 0
 	function methods.GenerateGUID()
 		guid += 1
@@ -678,6 +697,33 @@ function Sim.new(options: any?)
 		return store
 	end
 
+	function methods.GetOrderedDataStore(_, name)
+		sim.shared[name] = sim.shared[name] or {}
+		local data, store = sim.shared[name], {}
+		local function hit()
+			task.wait(0.1)
+			if sim.storeFails > 0 then
+				sim.storeFails -= 1
+				error("DataStore: simulated outage")
+			end
+		end
+		function store.SetAsync(_, key, value)
+			hit()
+			assert(type(value) == "number" and value % 1 == 0 and value >= 0 and value < 2 ^ 63, "OrderedDataStore needs a whole number")
+			data[key] = value
+		end
+		function store.GetSortedAsync(_, ascending, size)
+			hit()
+			local list = {}
+			for k, x in data do
+				table.insert(list, { key = k, value = x })
+			end
+			table.sort(list, function(a, b) return if ascending then a.value < b.value else a.value > b.value end)
+			return { GetCurrentPage = function() return table.move(list, 1, math.min(size, #list), 1, {}) end }
+		end
+		return store
+	end
+
 	------------------------------------------------------------ выполнение скриптов
 	sim.workspace = service("Workspace")
 	local camera = new("Camera")
@@ -719,7 +765,7 @@ function Sim.new(options: any?)
 	local modules = {} -- контекст -> модуль -> результат
 	local osLib = table.clone(os)
 	osLib.clock = function() return sim.time end
-	osLib.time = function() return 1700000000 + math.floor(sim.time) end
+	osLib.time = function(t) return if t then os.time(t) else (options.epoch or 1700000000) + math.floor(sim.time) end
 	local function typeofSim(v)
 		return if type(v) == "table" and raw[v] then "Instance" else typeof(v)
 	end
@@ -734,6 +780,7 @@ function Sim.new(options: any?)
 			env[k] = (roblox :: any)[k]
 		end
 		env.CFrame = CFrameFixed
+		env.RaycastParams = { new = function() return {} end }
 		env.Random = { new = function(seed)
 			local state = seed or 1
 			local r = {}

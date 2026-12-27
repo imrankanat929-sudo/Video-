@@ -2,6 +2,7 @@ local rgb = Color3.fromRGB
 
 -- rebirths — сколько Rebirth нужно, чтобы открывать яйцо.
 -- Из яиц выпадают только существа с полем egg в Specimens: больше их нигде не получить.
+-- place — папка на карте, если яйцо стоит не в зоне EGGS; season — когда его можно открывать.
 -- pool: { id существа, вес }. Удача усиливает веса редких существ (см. Formulas.eggOdds).
 local eggs = {
 	{
@@ -34,6 +35,18 @@ local eggs = {
 		id = "Quantum", name = "Quantum Egg", price = 40e6, rebirths = 2, color = rgb(20, 60, 90), spots = rgb(90, 255, 230),
 		theme = "Future",
 		pool = { { "NeonRaptor", 50 }, { "HoloWhale", 33 }, { "StarWalker", 14 }, { "CosmicEgg", 3 } },
+	},
+	{
+		-- стоит на Луне: туда пускают с первого Rebirth
+		id = "Lunar", name = "Lunar Egg", price = 1.5e6, rebirths = 1, place = "Moon", color = rgb(150, 160, 200), spots = rgb(120, 255, 240),
+		theme = "Moon",
+		pool = { { "MoonBunny", 54 }, { "UfoPal", 33 }, { "MeteorGolem", 12.5 }, { "SaturnCat", 0.5 } },
+	},
+	{
+		-- сезонное: каждый год с 15 декабря по 15 января (месяц, день по UTC)
+		id = "Winter", name = "Winter Egg", price = 60000, place = "Winter", season = { from = { 12, 15 }, to = { 1, 15 } }, color = rgb(225, 245, 255), spots = rgb(235, 60, 70),
+		theme = "New Year",
+		pool = { { "SnowPal", 55 }, { "GingerGuy", 32 }, { "ReindeerRudy", 12.4 }, { "YetiKing", 0.6 } },
 	},
 }
 

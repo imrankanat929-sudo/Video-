@@ -2551,6 +2551,295 @@ function D.CosmicEgg(b)
 	end
 end
 
+---------------------------------------------------------------- НОВОГОДНЕЕ ЯЙЦО
+function D.SnowPal(b)
+	local w, s, red = rgb(245, 250, 255), rgb(205, 228, 250), rgb(235, 62, 74)
+	b:ball(v(3.2, 2.7, 3.1), v(0, 1.4, 0), w)
+	b:ball(v(3.3, 0.7, 3.2), v(0, 0.4, 0), s)
+	for i = 0, 1 do
+		b:ball(v(0.34, 0.34, 0.24), v(0, 1.3 + i * 0.75, -1.5 + i * 0.12), rgb(50, 46, 66))
+	end
+	b:cyl(2.1, 0.45, v(0, 2.7, 0), red)
+	b:box(v(0.55, 1.2, 0.3), cf(0.75, 2.15, -1.2) * ang(-12, 0, 8), red)
+	b:box(v(0.55, 0.25, 0.32), cf(0.83, 1.62, -1.32) * ang(-12, 0, 8), WHITE)
+	for _, k in { -1, 1 } do
+		limbs(b, if k < 0 then "WingL" else "WingR", v(k * 1.3, 2, 0), function()
+			b:bone(v(k * 1.3, 2, 0), v(k * 2.5, 2.7, -0.2), 0.2, rgb(130, 86, 56))
+			b:ball(v(0.75, 0.75, 0.75), v(k * 2.55, 2.75, -0.2), rgb(70, 190, 120))
+			b:ball(v(0.3, 0.45, 0.3), v(k * 2.3, 3.05, -0.35), rgb(70, 190, 120))
+		end)
+	end
+	b:head(0, 2.8, 0)
+	b:ball(v(2.4, 2.2, 2.3), v(0, 3.7, 0), w)
+	b:eyes(3.95, -1.02, 0.48, 0.5)
+	b:spike(0.42, 1.15, cf(0, 3.6, -1.05) * ang(-90, 0, 0), rgb(255, 145, 50))
+	b:mouth(3.12, -1.03, 0.5)
+	for _, k in { -1, 1 } do
+		b:ball(v(0.42, 0.26, 0.2), v(k * 0.82, 3.45, -0.86), rgb(255, 160, 175))
+	end
+	b:cyl(2.5, 0.2, v(0, 4.55, 0), rgb(52, 48, 72))
+	b:cyl(1.6, 1.3, v(0, 5.2, 0), rgb(52, 48, 72))
+	b:cyl(1.66, 0.35, v(0, 4.82, 0), red)
+	b:ball(v(0.4, 0.4, 0.3), v(0.45, 4.95, -0.75), rgb(255, 215, 80), NEON)
+	b:body()
+end
+
+function D.GingerGuy(b)
+	local g, ic, red, gr = rgb(196, 124, 66), rgb(255, 248, 240), rgb(240, 70, 80), rgb(80, 200, 110)
+	b:ball(v(2.5, 2.7, 1.4), v(0, 2.3, 0), g)
+	for i = 0, 2 do
+		b:ball(v(0.42, 0.42, 0.3), v(0, 1.5 + i * 0.65, -0.68), if i == 1 then gr else red)
+	end
+	for i = -3, 3 do
+		b:ball(v(0.42, 0.22, 0.2), v(i * 0.33, 1.02 + (i % 2) * 0.13, -0.56 + math.abs(i) * 0.05), ic)
+	end
+	for _, k in { -1, 1 } do
+		limbs(b, if k < 0 then "WingL" else "WingR", v(k * 1.05, 3, 0), function()
+			b:ball(v(1.9, 1, 1.1), cf(k * 1.65, 2.7, 0) * ang(0, 0, k * -24), g)
+			for j = -1, 1 do
+				b:ball(v(0.24, 0.42, 0.24), v(k * 2.12, 2.52 + (if j == 0 then 0.08 else 0), j * 0.36 - 0.12), ic)
+			end
+		end)
+		limbs(b, if k < 0 then "Leg1" else "Leg2", v(k * 0.6, 1.3, 0), function()
+			b:ball(v(1.1, 1.7, 1.2), v(k * 0.65, 0.8, 0), g)
+			for j = -1, 1 do
+				b:ball(v(0.36, 0.22, 0.24), v(k * 0.65 + j * 0.3, 0.5, -0.55), ic)
+			end
+		end)
+	end
+	b:head(0, 3.4, 0)
+	b:ball(v(3.1, 2.8, 1.6), v(0, 4.6, 0), g)
+	b:eyes(4.8, -0.72, 0.62, 0.6)
+	b:mouth(4.05, -0.72, 0.75)
+	for _, k in { -1, 1 } do
+		b:ball(v(0.5, 0.36, 0.2), v(k * 1.05, 4.25, -0.6), rgb(255, 140, 140))
+	end
+	for i = 0, 6 do
+		local a = rad(25 + i * 21.7)
+		b:ball(v(0.5, 0.42, 0.34), v(math.cos(a) * 1.32, 4.65 + math.sin(a) * 1.12, -0.42), ic)
+	end
+	b:body()
+	for _, k in { -1, 1 } do
+		b:ball(v(0.85, 0.55, 0.4), cf(k * 0.45, 3.32, -0.75) * ang(0, 0, k * 18), red)
+	end
+	b:ball(v(0.36, 0.36, 0.36), v(0, 3.32, -0.9), rgb(255, 215, 80))
+	-- леденец за спиной
+	for i = 0, 5 do
+		b:cyl(0.42, 0.62, cf(1.2, 1.6 + i * 0.6, 1) * ang(0, 0, -14), if i % 2 == 0 then red else ic, nil, "Tail")
+	end
+end
+
+function D.ReindeerRudy(b)
+	local f, l, h, gold = rgb(168, 108, 66), rgb(238, 208, 170), rgb(112, 74, 52), rgb(255, 205, 70)
+	b:ball(v(2.5, 2.3, 3.7), v(0, 2.7, 0.4), f)
+	b:ball(v(1.9, 1.5, 3), v(0, 2.2, 0.1), l)
+	b:legs(0.75, 1.2, 0.55, 1.9, f)
+	b:ball(v(0.9, 1.1, 0.8), cf(0, 3.3, 2.3) * ang(35, 0, 0), l, nil, "Tail")
+	-- попона и ошейник с бубенцами
+	b:ball(v(2.62, 1.6, 2), v(0, 3.15, 0.6), rgb(225, 55, 68))
+	for i = -2, 2 do
+		b:ball(v(0.34, 0.34, 0.34), v(i * 0.6, 2.72 - math.abs(i) * -0.12, -0.42), gold, METAL)
+	end
+	b:bone(v(0, 3.1, -0.9), v(0, 4.4, -1.7), 1.35, f)
+	b:cyl(1.65, 0.34, cf(0, 3.65, -1.2) * ang(-32, 0, 0), rgb(225, 55, 68))
+	b:ball(v(0.55, 0.55, 0.55), v(0, 3.3, -1.95), gold, METAL)
+	b:head(0, 4.2, -1.5)
+	b:ball(v(1.9, 1.8, 2), v(0, 4.9, -1.9), f)
+	b:ball(v(1.35, 1.1, 1.3), v(0, 4.55, -2.75), l)
+	b:ball(v(0.7, 0.62, 0.6), v(0, 4.85, -3.35), rgb(255, 50, 60), NEON)
+	b:eyes(5.2, -2.72, 0.5, 0.52)
+	b:mouth(4.22, -3.25, 0.45)
+	for _, k in { -1, 1 } do
+		b:ball(v(1.1, 0.5, 0.4), cf(k * 1.2, 5.35, -1.6) * ang(0, k * 20, k * 20), f)
+		local p = { v(k * 0.45, 5.6, -1.6), v(k * 1.05, 6.5, -1.4), v(k * 1.7, 7.4, -1.7), v(k * 1.75, 6.6, -2.1), v(k * 0.75, 7.3, -1.6) }
+		b:bone(p[1], p[2], 0.34, h)
+		b:bone(p[2], p[3], 0.28, h)
+		b:bone(p[2], p[5], 0.24, h)
+		b:bone(p[2], p[4], 0.24, h)
+		-- гирлянда на рогах
+		for i, q in { p[3], p[4], p[5] } do
+			b:ball(v(0.34, 0.42, 0.34), q, ({ rgb(255, 90, 90), rgb(90, 230, 130), rgb(90, 190, 255) })[i], NEON)
+		end
+	end
+	b:body()
+	b:orbit(5, 2.9, 3.2, 0.24, rgb(255, 240, 170))
+end
+
+function D.YetiKing(b)
+	local w, s, skin, ice = rgb(238, 247, 255), rgb(190, 220, 245), rgb(110, 165, 215), rgb(130, 225, 255)
+	b.aura = ice
+	b:ball(v(4.6, 4.2, 3.6), v(0, 3.4, 0), w)
+	b:ball(v(3, 2.8, 1.4), v(0, 3.1, -1.25), s)
+	for i = 0, 5 do
+		b:ball(v(1.3, 1.5, 0.95), cf(0, 1.75, 0) * ang(0, i * 60, 0) * cf(0, 0, -1.6), if i % 2 == 0 then w else s)
+	end
+	b:feet(1.15, 1.5, skin)
+	for _, k in { -1, 1 } do
+		limbs(b, if k < 0 then "WingL" else "WingR", v(k * 2, 4.6, 0), function()
+			b:ball(v(1.9, 2.1, 1.9), v(k * 2.4, 4.5, 0), w)
+			b:bone(v(k * 2.5, 4.3, 0), v(k * 3.1, 2.4, -0.4), 1.5, w)
+			b:ball(v(1.5, 1.3, 1.4), v(k * 3.15, 1.7, -0.5), skin)
+			for j = -1, 1, 2 do
+				b:ball(v(0.56, 0.6, 0.42), v(k * 3.15 + j * 0.32, 1.15, -0.85), skin)
+			end
+			for j = -1, 1, 2 do
+				b:gem(0.7, 1.4, cf(k * 2.5 + j * 0.45, 5.2, 0.1) * ang(0, 0, j * -22 - k * 12), ice, NEON)
+			end
+		end)
+	end
+	b:head(0, 5, -0.4)
+	b:ball(v(3, 2.6, 2.5), v(0, 6, -0.6), w)
+	b:ball(v(2.2, 1.6, 1), v(0, 5.8, -1.55), skin)
+	b:eyes(6.2, -2.05, 0.5, 0.5, rgb(120, 240, 255))
+	b:ball(v(2.2, 0.45, 0.5), v(0, 6.65, -1.8), w)
+	b:ball(v(1.3, 0.6, 0.35), v(0, 5.35, -2), rgb(50, 60, 100))
+	for _, k in { -1, 1 } do
+		b:spike(0.34, 0.65, cf(k * 0.42, 5.18, -2.12), WHITE)
+		b:bone(v(k * 1.2, 6.7, -0.4), v(k * 2.1, 7.3, -0.5), 0.55, rgb(120, 130, 165))
+		b:spike(0.5, 1.2, cf(k * 2.15, 7.25, -0.5) * ang(0, 0, k * -8), rgb(160, 170, 205))
+	end
+	-- ледяная корона
+	b:cyl(1.8, 0.4, v(0, 7.3, -0.5), rgb(255, 210, 80), METAL)
+	for i = 0, 4 do
+		b:gem(0.55, if i % 2 == 0 then 1.3 else 0.9, cf(0, 7.4, -0.5) * ang(0, i * 72, 0) * cf(0, 0, -0.75) * ang(-10, 0, 0), ice, NEON)
+	end
+	b:body()
+	b:orbit(3, 4.1, 3.4, 0.45, rgb(210, 245, 255), GLASS, true)
+end
+
+---------------------------------------------------------------- ЛУННОЕ ЯЙЦО
+function D.MoonBunny(b)
+	local w, p, vis, steel = rgb(238, 240, 252), rgb(255, 175, 205), rgb(120, 215, 255), rgb(150, 156, 190)
+	b:ball(v(2.4, 2.3, 2.2), v(0, 1.8, 0.2), w)
+	b:cyl(2.25, 0.35, v(0, 1.45, 0.2), rgb(110, 120, 230))
+	b:box(v(1, 0.7, 0.3), v(0, 1.95, -0.92), steel)
+	for i = -1, 1 do
+		b:ball(v(0.2, 0.2, 0.16), v(i * 0.27, 1.95, -1.1), ({ rgb(255, 90, 100), rgb(255, 215, 80), rgb(90, 235, 140) })[i + 2], NEON)
+	end
+	b:box(v(1.5, 1.6, 0.8), v(0, 2.1, 1.35), steel)
+	b:ball(v(0.75, 0.75, 0.75), v(0, 1.15, 1.6), WHITE, nil, "Tail")
+	b:feet(0.65, 1, rgb(110, 120, 230))
+	for _, k in { -1, 1 } do
+		limbs(b, if k < 0 then "WingL" else "WingR", v(k * 1.05, 2.4, 0), function()
+			b:bone(v(k * 1.1, 2.3, 0), v(k * 1.7, 1.5, -0.5), 0.62, w)
+			b:ball(v(0.72, 0.66, 0.72), v(k * 1.75, 1.4, -0.55), rgb(110, 120, 230))
+		end)
+	end
+	b:head(0, 2.9, 0)
+	b:ball(v(2.3, 2, 2), v(0, 3.7, 0), w)
+	b:eyes(3.8, -0.95, 0.5, 0.56)
+	b:ball(v(0.3, 0.22, 0.2), v(0, 3.45, -1.05), p)
+	b:mouth(3.18, -0.98, 0.36)
+	b:ball(v(3.1, 2.8, 2.9), v(0, 3.75, 0), vis, GLASS, nil, 0.72)
+	b:cyl(2.4, 0.35, v(0, 2.72, 0), steel)
+	for _, k in { -1, 1 } do
+		b:ball(v(0.75, 2.5, 0.5), cf(k * 0.7, 5.8, 0.1) * ang(0, 0, k * -12), w)
+		b:ball(v(0.42, 1.8, 0.3), cf(k * 0.7, 5.8, -0.12) * ang(0, 0, k * -12), p)
+	end
+	b:body()
+end
+
+function D.UfoPal(b)
+	local m, d, g, n = rgb(178, 186, 215), rgb(84, 88, 124), rgb(120, 235, 120), rgb(110, 255, 235)
+	b:ball(v(5.6, 1.5, 5.6), v(0, 2.5, 0), m)
+	b:ball(v(4.4, 1.7, 4.4), v(0, 2.25, 0), d)
+	b:cyl(3.1, 0.3, v(0, 3.15, 0), d)
+	for i = 0, 9 do
+		b:ball(v(0.5, 0.42, 0.5), cf(0, 2.5, 0) * ang(0, i * 36, 0) * cf(0, 0, -2.62), if i % 2 == 0 then n else rgb(255, 130, 220), NEON)
+	end
+	b:cyl(1.9, 0.3, v(0, 1.4, 0), n, NEON)
+	b:cyl(1.5, 1.2, v(0, 0.75, 0), n, NEON, nil, 0.72)
+	for i = 0, 2 do
+		b:bone((ang(0, i * 120, 0) * cf(0, 1.8, -1.5)).Position, (ang(0, i * 120, 0) * cf(0, 0.35, -2.2)).Position, 0.3, m, nil)
+		b:ball(v(0.7, 0.3, 0.7), (ang(0, i * 120, 0) * cf(0, 0.2, -2.25)).Position, d)
+	end
+	b:head(0, 3.1, 0)
+	b:ball(v(1.4, 1.4, 1.2), v(0, 3.5, 0), g)
+	b:ball(v(2, 1.8, 1.7), v(0, 4.4, 0), g)
+	b:eyes(4.45, -0.8, 0.45, 0.66)
+	b:mouth(3.8, -0.75, 0.42)
+	for _, k in { -1, 1 } do
+		b:bone(v(k * 0.45, 5.1, 0), v(k * 0.75, 5.75, 0), 0.14, g)
+		b:ball(v(0.38, 0.38, 0.38), v(k * 0.78, 5.85, 0), rgb(255, 230, 90), NEON)
+	end
+	b:body()
+	b:ball(v(3.3, 3.8, 3.3), v(0, 4.4, 0), rgb(160, 235, 255), GLASS, nil, 0.75)
+end
+
+function D.MeteorGolem(b)
+	local r, l, hot, y = rgb(82, 74, 98), rgb(112, 102, 130), rgb(255, 110, 40), rgb(255, 200, 80)
+	b.aura = hot
+	b:box(v(3.4, 2.6, 2.6), cf(0, 3.9, 0) * ang(0, 0, 4), r)
+	b:box(v(2.4, 1.5, 2), cf(0, 2.2, 0) * ang(0, 14, -4), l)
+	b:ball(v(1.6, 1.6, 0.9), v(0, 4, -1.15), hot, NEON)
+	b:ball(v(0.85, 0.85, 0.7), v(0, 4, -1.42), y, NEON)
+	for i = 0, 4 do
+		b:box(v(0.18, 1.1, 0.14), cf(0, 4, -1.34) * ang(0, 0, i * 72 + 20) * cf(0, 1.15, 0) * ang(0, 0, 16), hot, NEON)
+	end
+	for _, k in { -1, 1 } do
+		limbs(b, if k < 0 then "WingL" else "WingR", v(k * 2, 4.9, 0), function()
+			b:box(v(1.7, 1.6, 1.7), cf(k * 2.5, 4.9, 0) * ang(12, 20, k * 16), l)
+			b:ball(v(0.85, 0.85, 0.85), v(k * 2.75, 3.75, -0.1), hot, NEON)
+			b:box(v(1.5, 2, 1.5), cf(k * 2.95, 2.6, -0.3) * ang(-8, k * 14, k * 4), r)
+			b:box(v(0.2, 1.3, 0.2), cf(k * 2.95, 2.6, -1.08) * ang(0, 0, k * 24), hot, NEON)
+		end)
+		limbs(b, if k < 0 then "Leg1" else "Leg2", v(k * 0.9, 1.7, 0), function()
+			b:box(v(1.35, 1.6, 1.6), cf(k * 0.95, 0.8, -0.1) * ang(0, k * -8, 0), r)
+			b:box(v(1.38, 0.2, 1.64), cf(k * 0.95, 1.1, -0.1) * ang(0, k * -8, 0), hot, NEON)
+		end)
+		b:gem(0.9, 1.7, cf(k * 1.1, 4.9, 0.9) * ang(38, 0, k * -20), hot, NEON)
+	end
+	b:head(0, 5.2, -0.3)
+	b:box(v(1.9, 1.4, 1.7), cf(0, 5.9, -0.5) * ang(0, 0, -5), l)
+	b:box(v(2.1, 0.5, 0.6), cf(0, 6.35, -1.2) * ang(0, 0, -5), r)
+	b:eyes(5.95, -1.4, 0.45, 0.42, y)
+	b:box(v(1, 0.18, 0.2), cf(0, 5.45, -1.35), hot, NEON)
+	for i = -1, 1 do
+		b:spike(0.6, 1.5 - math.abs(i) * 0.4, cf(i * 0.55, 6.5, -0.3) * ang(14, 0, i * -18), if i == 0 then y else hot, NEON)
+	end
+	b:body()
+	b:orbit(5, 3.9, 4.2, 0.7, l, Enum.Material.Slate, true)
+end
+
+function D.SaturnCat(b)
+	local c, st, r1, r2, star = rgb(74, 52, 140), rgb(130, 96, 214), rgb(255, 205, 120), rgb(255, 150, 190), rgb(255, 240, 170)
+	b.aura = rgb(190, 140, 255)
+	b:ball(v(3.5, 3.4, 3.5), v(0, 3, 0.3), c)
+	for i = -1, 1 do
+		b:ball(v(3.54 - math.abs(i) * 0.36, 0.42, 3.54 - math.abs(i) * 0.36), cf(0, 3 + i * 0.95, 0.3) * ang(8, 0, 6), if i == 0 then st else rgb(98, 70, 176))
+	end
+	-- кольца планеты
+	for i = 0, 11 do
+		local a = i * 30
+		b:box(v(1.62, 0.1, 0.62), cf(0, 3, 0.3) * ang(14, 0, 12) * ang(0, a, 0) * cf(0, 0, -2.75), r1, NEON)
+		b:box(v(1.92, 0.12, 0.42), cf(0, 3, 0.3) * ang(14, 0, 12) * ang(0, a, 0) * cf(0, 0, -3.35), r2)
+	end
+	b:legs(0.8, 0.85, 0.62, 1.4, c)
+	b:head(0, 4.2, -0.9)
+	b:ball(v(2.6, 2.2, 2.2), v(0, 5.1, -1.2), c)
+	b:ball(v(1.2, 0.8, 0.7), v(0, 4.65, -2.05), st)
+	b:eyes(5.25, -2.12, 0.56, 0.62, star)
+	b:ball(v(0.3, 0.2, 0.2), v(0, 4.85, -2.4), r2, NEON)
+	b:mouth(4.52, -2.35, 0.32)
+	for _, k in { -1, 1 } do
+		b:spike(0.95, 1.2, cf(k * 0.8, 5.8, -1.1) * ang(0, 0, k * -16), c)
+		b:spike(0.5, 0.75, cf(k * 0.8, 5.9, -1.35) * ang(0, 0, k * -16), r2, NEON)
+		for j = -1, 1, 2 do
+			b:bone(v(k * 0.55, 4.7 + j * 0.06, -2.2), v(k * 1.6, 4.72 + j * 0.24, -2.1), 0.07, WHITE)
+		end
+	end
+	for i = 0, 1 do
+		b:gem(0.4, 0.5, cf(0, 5.75, -1.95) * ang(0, 0, i * 90), star, NEON)
+	end
+	b:body()
+	limbs(b, "Tail", v(0, 3.6, 1.9), function()
+		b:bone(v(0, 3.6, 1.8), v(0.3, 4.9, 2.8), 0.55, c)
+		b:bone(v(0.3, 4.9, 2.8), v(0, 6.2, 2.7), 0.48, st)
+		b:ball(v(1.1, 1.1, 1.1), v(0, 6.6, 2.6), star, NEON)
+	end)
+	b:orbit(4, 4.4, 3.6, 0.3, star)
+end
+
 ---------------------------------------------------------------- ЧЕРТЫ
 
 local function particles(parent: Instance, color: Color3, rate: number)
@@ -2626,7 +2915,7 @@ end
 
 -- Виды, у которых шипы — это кристаллы, лёд или техника: им нужны грани
 local FACET = {}
-for _, id in { "CrystalBeast", "CrystalShadow", "CrystalSerpent", "GlacierKraken", "NeonRaptor", "EclipseTitan", "MechaCrab", "OmegaPrototype", "PumpkinKing", "QuantumMonster" } do
+for _, id in { "CrystalBeast", "CrystalShadow", "CrystalSerpent", "GlacierKraken", "NeonRaptor", "EclipseTitan", "MechaCrab", "OmegaPrototype", "PumpkinKing", "QuantumMonster", "SaturnCat" } do
 	FACET[id] = true
 end
 
@@ -2676,6 +2965,31 @@ function SpecimenModels.build(id: string, trait: string?): Model
 	model:SetAttribute("SpeciesId", id)
 	model:SetAttribute("Trait", trait)
 	model:SetAttribute("Height", h)
+	return model
+end
+
+-- Увеличивает собранную модель вместе со сваркой и точками вращения; at — куда поставить
+function SpecimenModels.scale(model: Model, k: number, at: CFrame?): Model
+	for _, d in model:GetChildren() do
+		if d:IsA("BasePart") then
+			local c = d.CFrame
+			d.Size = d.Size * k
+			d.CFrame = (at or CFrame.identity) * (cf(c.Position * k) * c.Rotation)
+			local w = d:FindFirstChildOfClass("Weld")
+			if w then
+				w.C0 = cf(w.C0.Position * k) * w.C0.Rotation
+			end
+			local pivot = d:GetAttribute("Pivot") :: any
+			if pivot then
+				d:SetAttribute("Pivot", pivot * k)
+			end
+		end
+	end
+	model:SetAttribute("Height", (model:GetAttribute("Height") :: number) * k)
+	local neck = model:GetAttribute("Neck") :: any
+	if neck then
+		model:SetAttribute("Neck", neck * k)
+	end
 	return model
 end
 

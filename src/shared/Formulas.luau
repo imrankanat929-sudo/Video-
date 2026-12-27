@@ -34,7 +34,8 @@ function Formulas.upgradeCost(id: string, level: number): number
 end
 
 -- Цена следующей платформы, если сейчас открыто count
-function Formulas.padCost(count: number): number
+function Formulas.padCost(count: number, extra: number?): number
+	count -= extra or 0 -- подаренные платформы (геймпасс) не удорожают следующие
 	return math.floor(1000 * 2.2 ^ (count - GameConfig.START_PADS))
 end
 
@@ -137,6 +138,25 @@ end
 
 function Formulas.bonusEgg(rebirths: number): string
 	return Quests.bonusEggs[math.min(rebirths, #Quests.bonusEggs)]
+end
+
+-- Награда деньгами: { money, minutes }
+function Formulas.reward(r, income: number): number
+	return Formulas.roundNice(math.max(r.money, income * r.minutes * 60))
+end
+
+function Formulas.gadgetPrice(gear, income: number): number
+	return Formulas.roundNice(math.max(gear.price, income * 40))
+end
+
+-- Открыто ли сезонное яйцо; сезон может переходить через Новый год
+function Formulas.inSeason(egg, time: number): boolean
+	if not egg.season then
+		return true
+	end
+	local d = os.date("!*t", time) :: any
+	local now, from, to = d.month * 100 + d.day, egg.season.from[1] * 100 + egg.season.from[2], egg.season.to[1] * 100 + egg.season.to[2]
+	return if from <= to then now >= from and now <= to else now >= from or now <= to
 end
 
 -- С какого момента у базы есть второй этаж

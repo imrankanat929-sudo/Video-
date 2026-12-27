@@ -74,7 +74,7 @@ return function()
 		empty.Visible = #list == 0
 		info.Text = `{#list}/{GameConfig.MAX_INVENTORY} owned  •  {placed}/{data.pads} placed`
 		unlock.Visible = data.pads < GameConfig.MAX_PADS
-		unlock.Label.Text = "+1 Platform: " .. Format.money(Formulas.padCost(data.pads))
+		unlock.Label.Text = "+1 Platform: " .. Format.money(Formulas.padCost(data.pads, data.extraPads))
 	end
 
 	panel.onOpen = refresh
