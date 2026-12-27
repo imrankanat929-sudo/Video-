@@ -10,13 +10,28 @@ local rgb = Color3.fromRGB
 local cf, ang = CFrame.new, CFrame.Angles
 local holder: Folder
 
-local function parent(): Instance
+function FX.folder(): Instance
 	if not holder then
 		holder = Instance.new("Folder")
 		holder.Name = "ClientFX"
 		holder.Parent = workspace
 	end
 	return holder
+end
+
+-- Кладёт готовую модель к эффектам; через life секунд она исчезнет в любом случае
+function FX.adopt(o: Instance, life: number)
+	o.Parent = FX.folder()
+	Debris:AddItem(o, life)
+end
+
+-- Вызывает fn(0..1) каждый кадр и ждёт конца
+function FX.during(time: number, fn: (number) -> ())
+	local from = os.clock()
+	while os.clock() - from < time do
+		fn((os.clock() - from) / time)
+		task.wait()
+	end
 end
 
 function FX.near(position: Vector3, range: number): boolean
@@ -42,7 +57,7 @@ function FX.part(size: Vector3, at: CFrame, color: Color3, life: number, shape: 
 	end
 	p.Size = size
 	p.CFrame = at
-	p.Parent = parent()
+	p.Parent = FX.folder()
 	Debris:AddItem(p, life)
 	return p
 end

@@ -36,7 +36,7 @@ const R=new T.WebGLRenderer({antialias:true,alpha:true,preserveDrawingBuffer:tru
 function lights(s,sh){s.add(new T.HemisphereLight("#dfe8ff","#8890b0",2.1));const d=new T.DirectionalLight("#fff4e0",2.3);d.position.set(-160,260,160);if(sh){d.castShadow=true;d.shadow.mapSize.set(4096,4096);Object.assign(d.shadow.camera,{left:-300,right:300,top:300,bottom:-300,far:900});d.shadow.bias=-.0008;d.shadow.normalBias=.4}s.add(d)}
 window.world=async(cams,w,h)=>{const j=await(await fetch("/out/world.json")).json();const s=new T.Scene();s.background=new T.Color("#7cc4ff");s.fog=new T.Fog("#a8d4ff",260,900);lights(s,1);s.add(build(j.parts,1));window._w={s};return j.parts.length};
 window.look=(e,t,w,h)=>{document.body.innerHTML="";R.setPixelRatio(1);R.setSize(w,h);document.body.append(R.domElement);const c=new T.PerspectiveCamera(60,w/h,.5,2000);c.position.set(...e);c.lookAt(...t);R.render(_w.s,c)};
-window.lineup=async(w)=>{const items=await(await fetch("/out/lineup.json")).json();const n=10,cell=w/n,rows=Math.ceil(items.length/n);document.body.innerHTML="";const d=document.createElement("div");d.style.cssText="display:grid;grid-template-columns:repeat("+n+",1fr);background:#26284a;color:#fff;text-align:center;font-size:14px";document.body.append(d);
+window.lineup=async(w,file="lineup",n=10)=>{const items=await(await fetch("/out/"+file+".json")).json();const cell=w/n,rows=Math.ceil(items.length/n);document.body.innerHTML="";const d=document.createElement("div");d.style.cssText="display:grid;grid-template-columns:repeat("+n+",1fr);background:#26284a;color:#fff;text-align:center;font-size:14px";document.body.append(d);
  for(const it of items){const url=vp(it.parts,cell,cell);const e=document.createElement("div");e.innerHTML="<img src='"+url+"'><div style='margin:-8px 0 8px'>"+it.name+"</div>";d.append(e)}return rows*(cell+12)};
 function vp(parts,w,h,cam,fov,dark){R.setPixelRatio(1);R.setSize(w,h);const s=new T.Scene();lights(s);const g=build(parts);if(dark)g.traverse(o=>{if(o.material)o.material=new T.MeshBasicMaterial({color:"#000"})});s.add(g);let c;
  if(cam){c=new T.PerspectiveCamera(fov,w/h,.1,500);c.matrixAutoUpdate=false;const a=cam;c.matrix.set(a[3],a[4],a[5],a[0],a[6],a[7],a[8],a[1],a[9],a[10],a[11],a[2],0,0,0,1);c.matrixWorldNeedsUpdate=true}
@@ -92,6 +92,12 @@ if (!only || only === "lineup") {
   await page.waitForTimeout(500);
   await page.screenshot({ path: `${out}/lineup.png` });
   await page.setViewportSize({ width: 1280, height: 720 });
+}
+if (!only || only === "poses") {
+  const h = await page.evaluate('lineup(1200,"poses",6)');
+  await page.setViewportSize({ width: 1200, height: Math.ceil(h) + 60 });
+  await page.waitForTimeout(500);
+  await page.screenshot({ path: `${out}/poses.png` });
 }
 if (!only || only === "ui") {
   await page.setViewportSize(size);

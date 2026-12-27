@@ -125,6 +125,7 @@ test("контент: 30+ видов, модели уникальны, реце�
 	local ctx = { side = "server" }
 	local Specimens = w.sim.require(w.shared.Config.Specimens, ctx)
 	local Models = w.sim.require(w.shared.SpecimenModels, ctx)
+	local Poses = w.sim.require(w.shared.SpecimenPoses, ctx)
 	local Mutations = w.sim.require(w.shared.Config.Mutations, ctx)
 	local Eggs = w.sim.require(w.shared.Config.Eggs, ctx)
 	local Rarities = w.sim.require(w.shared.Config.Rarities, ctx)
@@ -142,7 +143,7 @@ test("контент: 30+ видов, модели уникальны, реце�
 		local key = table.concat(sig, "|")
 		check(not shapes[key], s.id .. " is a recolour of " .. tostring(shapes[key]))
 		shapes[key] = s.id
-		check(#model:GetChildren() >= 6 and #model:GetChildren() <= 45, s.id .. " parts " .. #model:GetChildren())
+		check(#model:GetChildren() >= 6 and #model:GetChildren() <= (if Poses.custom[s.id] then 80 else 45), s.id .. " parts " .. #model:GetChildren())
 		for _, t in Mutations.traitOrder do
 			Models.build(s.id, t)
 		end

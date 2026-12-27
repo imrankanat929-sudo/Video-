@@ -197,7 +197,7 @@ sim.advance(21)
 check(gui.Left.Menu.Mutation.Badge.Visible, "ready badge")
 click(find(gui.Mutation, "CLAIM"))
 check(data().mutation == nil, "claimed from the UI")
-sim.advance(10)
+sim.advance(14)
 frames(5)
 check(gui:FindFirstChild("Reveal") == nil, "reveal closes itself")
 
@@ -238,10 +238,14 @@ for _, p in points do
 		local n = data().stats.hatched
 		click(find(gui.Eggs, "OPEN"))
 		check(data().stats.hatched == n + 1, "egg opened from the UI")
-		sim.advance(3)
-		frames(40)
+		for i = 1, 9 do
+			shot("egg" .. i)
+			sim.advance(0.5)
+			frames(5)
+		end
 		shot("reveal")
-		sim.advance(8)
+		sim.advance(14)
+		check(gui:FindFirstChild("Reveal") == nil, "egg scene closes itself")
 	end
 end
 click(gui[points[#points]:GetAttribute("Panel")].Header.Close)
@@ -363,6 +367,44 @@ for kind in FXm.kinds do
 	end
 	model:Destroy()
 end
+-- позы: у каждого вида любая фаза даёт исправные координаты, желе возвращает размер
+local Poses = sim.loaded(sim.service("ReplicatedStorage").Shared.SpecimenPoses, cctx)
+local Sounds = sim.loaded(client.Sounds, cctx)
+for kind in FXm.kinds do
+	check(Sounds.library[kind] ~= nil, kind .. " has a sound")
+end
+for id in Models2.builders do
+	for _, free in { false, true } do
+		local model = Models2.build(id)
+		local sizes = {}
+		for _, p in model:GetChildren() do
+			sizes[p] = p.Size
+		end
+		local rig = Poses.rig(model, free)
+		local ok = true
+		for i = 0, 11 do
+			local k = if i < 11 then i / 11 else 0
+			rig.root.CFrame = Poses.body(rig, i * 0.37, i % 2, k)
+			Poses.apply(rig, i * 0.37, i % 2, k, CFrame.new())
+			for _, l in rig.limbs do
+				local at = if free then l.part.Position else l.weld.C0.Position
+				ok = ok and at.Magnitude < 25 and l.part.Size.X > 0
+			end
+		end
+		check(ok, id .. " pose is sane")
+		if Poses.custom[id] then
+			-- каждое имя в позе должно двигать настоящую деталь
+			for name in Poses.custom[id].limbs(1, 1, 0.5) do
+				local found = name == "scale" or name == "closed"
+				for _, l in rig.limbs do
+					found = found or (l.kind == name and (l.pivot ~= nil or l.head))
+				end
+				check(found, id .. " has no part for " .. name)
+			end
+		end
+		model:Destroy()
+	end
+end
 sim.advance(5)
 check(#sim.workspace.ClientFX:GetChildren() == 0, "effects clean up after themselves")
 camera.CFrame = farCamera
@@ -413,6 +455,19 @@ if outDir then
 		table.insert(items, { name = t .. " Shadow Cat", rarity = t, parts = partsOf(Models.build("ShadowCat", t)) })
 	end
 	fs.writeFile(outDir .. "/lineup.json", serde.encode("json", items))
+	-- раскадровка шести видов: покой, ходьба, особое движение
+	local Poses = sim.loaded(sim.service("ReplicatedStorage").Shared.SpecimenPoses, cctx)
+	local poses = {}
+	for _, id in { "BubbleBlob", "ToxicFrog", "CrystalWolf", "CyberMonkey", "PlasmaDragon", "ExperimentZero" } do
+		for i, f in { { 0.4, 0, 0 }, { 0.25, 1, 0 }, { 0.6, 1, 0 }, { 1, 0, 0.25 }, { 1, 0, 0.52 }, { 1, 0, 0.7 } } do
+			local model = Models.build(id)
+			local rig = Poses.rig(model, true)
+			rig.root.CFrame = Poses.body(rig, f[1], f[2], f[3])
+			Poses.apply(rig, f[1], f[2], f[3], CFrame.new())
+			table.insert(poses, { name = ({ "idle", "walk 1", "walk 2", "special 25%", "special 52%", "special 70%" })[i], parts = partsOf(model) })
+		end
+	end
+	fs.writeFile(outDir .. "/poses.json", serde.encode("json", poses))
 end
 print(`\n{passed} passed, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0)

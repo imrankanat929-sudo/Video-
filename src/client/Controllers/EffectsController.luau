@@ -6,6 +6,11 @@ local Specimens = require(Shared.Config.Specimens)
 local Rarities = require(Shared.Config.Rarities)
 local Format = require(Shared.Format)
 local Events = require(Shared.Config.Events)
+local Abilities = require(Shared.Config.Abilities)
+local Eggs = require(Shared.Config.Eggs)
+local EggModel = require(Shared.EggModel)
+local SpecimenModels = require(Shared.SpecimenModels)
+local Poses = require(Shared.SpecimenPoses)
 local FX = require(script.Parent.Parent.FX)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Kit = require(script.Parent.Parent.UI.Kit)
@@ -89,6 +94,75 @@ local function energy(a: Vector3, b: Vector3, color: Color3, time: number)
 	end
 end
 
+-- Вылупление над гнездом: яйцо-двойник качается, лопается, существо показывает своё движение и исчезает.
+-- Одновременно не больше двух, чтобы толпа у гнезда не тормозила телефоны.
+local hatching = 0
+local HATCH_EGG = 3.4
+local function hatch(p: any, at: Vector3)
+	local r = rarity(p.id)
+	if hatching >= 2 then
+		FX.burst(at, r.color, 20, 14)
+		return
+	end
+	hatching += 1
+	local config = Eggs.byId[p.egg]
+	local toCamera = (workspace.CurrentCamera.CFrame.Position - at) * Vector3.new(1, 0, 1)
+	local floor = if toCamera.Magnitude > 1 then CFrame.lookAt(at, at + toCamera) else CFrame.new(at)
+	local shell = EggModel.build(config, HATCH_EGG)
+	local cracks = EggModel.cracks(shell, HATCH_EGG, r.color)
+	FX.adopt(shell, 3)
+	local step = 0
+	FX.during(1.3, function(k)
+		EggModel.tilt(shell, floor, HATCH_EGG, math.sin(k * 26) * 0.24 * k, 0, math.sin(math.min(1, k * 4) * math.pi) * 1.2)
+		local upto = math.floor(k * #cracks)
+		if upto - step >= 5 then
+			Sounds.at("crack", at)
+			for i = step + 1, upto do
+				cracks[i].Transparency = 0
+			end
+			step = upto
+		end
+	end)
+	shell:Destroy()
+	local shards = EggModel.shards(config, HATCH_EGG, FX.folder())
+	for _, s in shards do
+		FX.adopt(s.part, 3)
+	end
+	Sounds.at("burst", at)
+	FX.burst(at + Vector3.new(0, 1.5, 0), r.color, 26, 16)
+	FX.ring(at, r.color, 14, 0.7)
+	if r.order >= 4 then
+		FX.beam(at, r.color, 20 + r.order * 5, 4, 1.2)
+	end
+	local model = SpecimenModels.build(p.id)
+	local rig = Poses.rig(model)
+	local ability = Abilities[p.id]
+	FX.adopt(model, 6)
+	rig.root.CFrame = floor
+	Sounds.at(ability or "hello", at)
+	FX.during(3.4, function(k)
+		local t = k * 3.4
+		EggModel.fly(shards, math.min(t, 0.8), floor, HATCH_EGG)
+		local special = math.clamp((t - 0.4) / 2.3, 0, 1)
+		if special == 1 then
+			special = 0
+		end
+		local lift = math.sin(math.min(1, t / 0.5) * math.pi) * 2
+		rig.root.CFrame = floor * CFrame.new(0, lift, 0) * Poses.body(rig, t, 0, special)
+		Poses.apply(rig, t, 0, special, CFrame.identity)
+		-- под конец растворяется
+		if k > 0.85 then
+			for _, d in model:GetChildren() do
+				if d:IsA("BasePart") then
+					d.LocalTransparencyModifier = (k - 0.85) / 0.15
+				end
+			end
+		end
+	end)
+	model:Destroy()
+	hatching -= 1
+end
+
 local handlers: { [string]: (any) -> () } = {
 	Collect = function(p)
 		Sounds.play("coin")
@@ -135,32 +209,32 @@ local handlers: { [string]: (any) -> () } = {
 		flash(C.red, 4)
 	end,
 	StealSuccess = function(p)
-		Sounds.play("epic")
+		Sounds.play("stolen")
 		popup("STOLEN!", C.yellow)
 		burst(Rarities[Specimens.byId[p.id].rarity].color, 50)
 	end,
 	Shield = function(p)
 		local r = root()
 		if r and (r.Position - p.position).Magnitude < 60 then
-			Sounds.play("buy")
+			Sounds.play("shield")
 		end
 		if FX.near(p.position, 160) then
 			FX.ring(p.position, Color3.fromRGB(110, 235, 255), 70, 0.9)
 		end
 	end,
 	Quest = function(p)
-		Sounds.play("reveal")
+		Sounds.play("quest")
 		popup("+" .. Format.money(p.amount), C.yellow)
 		burst(C.orange, 40)
 	end,
 	Crystal = function(p)
-		Sounds.play("coin")
+		Sounds.play("crystal")
 		popup("+" .. Format.money(p.amount), Color3.fromRGB(120, 235, 255))
 		FX.burst(p.position, Color3.fromRGB(90, 225, 255), 18)
 	end,
 	EventStart = function(p)
 		local e = Events.byId[p.id]
-		Sounds.play("epic")
+		Sounds.play("event")
 		flash(e.color, 2)
 		local zone = (workspace :: any).Map.EventZone.Center.Position
 		if FX.near(zone, 260) then
@@ -168,18 +242,12 @@ local handlers: { [string]: (any) -> () } = {
 			FX.ring(zone, e.color, 84, 1.4)
 		end
 	end,
-	-- яйцо открыли — над гнездом на карте вспышка цвета редкости; видят все рядом
+	-- яйцо открыли — над гнездом вылупляется существо; видят все рядом
 	Hatch = function(p)
 		local map = (workspace :: any).Map
 		local egg = map.Eggs:FindFirstChild(p.egg .. "Egg") or map.SecretLab:FindFirstChild(p.egg .. "Egg")
 		if egg and FX.near(egg.Shell.Position, 120) then
-			local r = rarity(p.id)
-			local at = egg.Shell.Position
-			FX.burst(at, r.color, 26, 16)
-			FX.ring(at - Vector3.new(0, 3, 0), r.color, 14, 0.7)
-			if r.order >= 4 then
-				FX.beam(at - Vector3.new(0, 3, 0), r.color, 20 + r.order * 5, 4, 1.2)
-			end
+			hatch(p, egg.Shell.Position + Vector3.new(0, egg.Shell.Size.Y / 2 + 0.5, 0))
 		end
 	end,
 	-- мутация: лучи из входных капсул в среднюю
@@ -187,6 +255,7 @@ local handlers: { [string]: (any) -> () } = {
 		local lab = (workspace :: any).Map.MutationLab
 		local out = lab.PodOutput.Position
 		if FX.near(out, 130) then
+			Sounds.at("lab", out)
 			for _, pod in lab:GetChildren() do
 				if pod.Name == "PodInput" then
 					energy(pod.Position, out, C.purple, 1.2)
@@ -205,7 +274,7 @@ local handlers: { [string]: (any) -> () } = {
 		end
 	end,
 	Rebirth = function()
-		Sounds.play("epic")
+		Sounds.play("rebirth")
 		flash(C.pink, 2)
 		popup("REBIRTH!", C.pink)
 		burst(C.pink, 80)

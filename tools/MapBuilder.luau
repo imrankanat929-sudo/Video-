@@ -141,6 +141,10 @@ local function display(parent, id, at, scale: number?)
 			if w then
 				w.C0 = cf(w.C0.Position * s) * w.C0.Rotation
 			end
+			local pivot = d:GetAttribute("Pivot")
+			if pivot then
+				d:SetAttribute("Pivot", pivot * s)
+			end
 		end
 	end
 	m:SetAttribute("Height", m:GetAttribute("Height") * s)
