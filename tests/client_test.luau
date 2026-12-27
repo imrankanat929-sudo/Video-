@@ -1,0 +1,326 @@
+-- lune run tests/client_test [папка [phone]] — сервер и клиент вместе; с папкой ещё и выгружает кадры для предпросмотра.
+local roblox = require("@lune/roblox")
+local process = require("@lune/process")
+local serde = require("@lune/serde")
+local fs = require("@lune/fs")
+local Sim = require("./RobloxSim")
+local Vector3, CFrame = roblox.Vector3, roblox.CFrame
+local outDir = process.args[1]
+
+local passed, failed = 0, 0
+local function check(cond, label)
+	if cond then
+		passed += 1
+	else
+		failed += 1
+		print("  FAIL: " .. label)
+	end
+end
+
+local phone = process.args[2] == "phone"
+local sim = Sim.new({ viewport = if phone then roblox.Vector2.new(844, 354) else roblox.Vector2.new(1280, 720) })
+sim.mount("src/shared", "Shared", sim.service("ReplicatedStorage"))
+local server = sim.mount("src/server", "Server", sim.service("ServerScriptService"))
+local client = sim.mount("src/client", "Client", sim.service("ReplicatedFirst"))
+local sctx = { side = "server" }
+sim.require(sim.mount("tools/MapBuilder.luau", "MapBuilder.luau", sim.service("ServerStorage")), sctx).build().Parent = sim.workspace
+sim.run(server.Main, sctx)
+sim.advance(0.5)
+local S = {}
+for _, m in server.Services:GetChildren() do
+	S[m.Name] = sim.loaded(m, sctx)
+end
+
+local me = sim.join(1, "Player")
+local cctx = { side = "client", player = me }
+sim.run(client.Main, cctx)
+sim.advance(1.5)
+local gui = me.PlayerGui.GameUI
+local RunService = sim.service("RunService")
+local function frames(n)
+	for _ = 1, n do
+		sim.advance(1 / 60)
+		sim.event(RunService, "RenderStepped"):fire(1 / 60)
+		sim.event(RunService, "PreSimulation"):fire(1 / 60)
+	end
+end
+local function click(o)
+	sim.event(o, "Activated"):fire()
+	frames(20)
+end
+local function find(root, text, exact: boolean?)
+	for _, d in root:GetDescendants() do
+		if d.ClassName == "TextButton" and d:FindFirstChild("Label") and (d.Label.Text == text or (not exact and d.Label.Text:find(text, 1, true))) and d.Visible then
+			return d
+		end
+	end
+	error("no button with text " .. text)
+end
+local function data()
+	return S.PlayerDataService.get(me)
+end
+
+------------------------------------------------------------------ выгрузка
+local function hex(c)
+	return string.format("#%02x%02x%02x", math.round(c.R * 255), math.round(c.G * 255), math.round(c.B * 255))
+end
+local function partJson(p, at)
+	local x, y, z, a, b, c, d, e, f, g, h, i = (at or p.CFrame):GetComponents()
+	local mesh = p:FindFirstChildOfClass("SpecialMesh")
+	local kind = if mesh then "sphere" elseif p.ClassName == "WedgePart" then "wedge" elseif p.ClassName ~= "Part" then "box" elseif p.Shape and p.Shape.Name == "Cylinder" then "cyl" elseif p.Shape and p.Shape.Name == "Ball" then "sphere" else "box"
+	local out: any = { k = kind, s = { p.Size.X, p.Size.Y, p.Size.Z }, m = { x, y, z, a, b, c, d, e, f, g, h, i }, c = hex(p.Color), t = p.Transparency, mat = if p.Material then p.Material.Name else "Plastic" }
+	for _, g2 in p:GetChildren() do
+		if g2.ClassName == "SurfaceGui" then
+			out.gui = out.gui or {}
+			local lines = {}
+			for _, l in g2:GetChildren() do
+				if l.ClassName == "TextLabel" then
+					table.insert(lines, { t = l.Text, c = hex(l.TextColor3), x = l.Position.X.Scale, y = l.Position.Y.Scale, w = l.Size.X.Scale, h = l.Size.Y.Scale, a = l.TextXAlignment.Name })
+				end
+			end
+			table.insert(out.gui, { face = g2.Name, lines = lines })
+		end
+	end
+	return out
+end
+-- положение детали с учётом сварки
+local function world(p)
+	local w = p:FindFirstChild("Joint")
+	return if w then w.Part0.CFrame * w.C0 else p.CFrame
+end
+local function partsOf(root)
+	local out = {}
+	for _, d in root:GetDescendants() do
+		if d:IsA("BasePart") and d.Transparency < 1 then
+			table.insert(out, partJson(d, world(d)))
+		end
+	end
+	return out
+end
+local function ud(u) return { u.X.Scale, u.X.Offset, u.Y.Scale, u.Y.Offset } end
+-- у части перечислений в базе нет значения по умолчанию
+local function en(v, default) return if v then v.Name else default end
+local function guiJson(o)
+	local n: any = { cls = o.ClassName, name = o.Name, ch = {} }
+	if o:IsA("GuiObject") then
+		if not o.Visible then
+			return nil
+		end
+		n.size, n.pos, n.anchor = ud(o.Size), ud(o.Position), { o.AnchorPoint.X, o.AnchorPoint.Y }
+		n.bg, n.bgt, n.z, n.rot, n.order, n.clip = hex(o.BackgroundColor3), o.BackgroundTransparency, o.ZIndex, o.Rotation, o.LayoutOrder, o.ClassName == "ScrollingFrame"
+		if o:IsA("TextLabel") or o:IsA("TextButton") then
+			n.text, n.color, n.xa, n.wrap = o.Text, hex(o.TextColor3), en(o.TextXAlignment, "Center"), o.TextWrapped
+		end
+		if o.ClassName == "ViewportFrame" then
+			local cam = o.CurrentCamera
+			local c = { cam.CFrame:GetComponents() }
+			n.vp = { cam = c, fov = cam.FieldOfView, parts = partsOf(o), dark = o.ImageColor3.R < 0.1 }
+		end
+	elseif o.ClassName == "UICorner" then n.r = o.CornerRadius.Offset
+	elseif o.ClassName == "UIStroke" then n.t, n.color, n.border = o.Thickness, hex(o.Color), en(o.ApplyStrokeMode, "Contextual") == "Border"
+	elseif o.ClassName == "UIScale" then n.scale = o.Scale
+	elseif o.ClassName == "UITextSizeConstraint" then n.max = o.MaxTextSize
+	elseif o.ClassName == "UIGridLayout" then n.cell, n.pad = ud(o.CellSize), ud(o.CellPadding)
+	elseif o.ClassName == "UIListLayout" then n.dir, n.padding, n.ha = en(o.FillDirection, "Vertical"), o.Padding.Offset, en(o.HorizontalAlignment, "Left")
+	elseif o.ClassName == "UIPadding" then n.l, n.tp = o.PaddingLeft.Offset, o.PaddingTop.Offset
+	end
+	for _, c in o:GetChildren() do
+		local j = guiJson(c)
+		if j then
+			table.insert(n.ch, j)
+		end
+	end
+	return n
+end
+local function shot(name)
+	if outDir then
+		fs.writeFile(`{outDir}/ui_{name}.json`, serde.encode("json", guiJson(gui)))
+	end
+end
+
+------------------------------------------------------------------ сценарий
+print("• клиент: интерфейс")
+check(gui.Left.Money.Amount.Text == "$250", "money shown: " .. gui.Left.Money.Amount.Text)
+check(gui.Goal.Visible and gui.Goal:GetChildren()[4] ~= nil, "goal shown")
+shot("start")
+for _, name in { "Shop", "Inventory", "Mutation", "Upgrades", "Rebirth", "Index" } do
+	click(gui.Left.Menu[name])
+	check(gui[name].Visible, name .. " opens")
+	click(gui[name].Header.Close)
+	check(not gui[name].Visible, name .. " closes")
+end
+click(gui.Left.Menu.Shop)
+click(find(gui.Shop, "$100"))
+frames(30)
+check(#data().specimens == 1, "bought through the UI")
+S.EconomyService.set(me, 3.4e6)
+frames(60)
+check(gui.Left.Money.Amount.Text == "$3.4M", "counter: " .. gui.Left.Money.Amount.Text)
+shot("shop")
+for _ = 1, 8 do
+	S.UpgradeService.unlockPad(me)
+end
+for _, g in { { "ElectricFrog" }, { "ShadowCat", "Golden" }, { "PlasmaBeast" }, { "GoldenSpecimen" }, { "LavaCreature", "Frozen" }, { "ThunderDrake" }, { "GalaxyCreature" }, { "SlimeKing" }, { "PhoenixPrime" }, { "CrystalShadow", "Rainbow" }, { "Eyeball", "Void" }, { "Shroomie", "Toxic" }, { "TheObserver" } } do
+	S.SpecimenService.grant(me, g[1], g[2])
+end
+S.EconomyService.set(me, 3.4e6)
+frames(40)
+click(gui.Left.Menu.Inventory)
+shot("inventory")
+click(find(gui.Inventory, "Equip Best"))
+check(true, "equip best")
+local before = #data().specimens
+local sell = find(gui.Inventory, "Sell $50", true)
+click(sell)
+check(#data().specimens == before, "first tap only arms selling")
+click(sell)
+check(#data().specimens == before - 1, "second tap sells")
+
+S.SpecimenService.grant(me, "Blob")
+frames(40)
+click(gui.Left.Menu.Mutation)
+local picks = {}
+for _, d in gui.Mutation.Content:GetDescendants() do
+	if d.ClassName == "TextButton" and (d.Name == "Blob" or d.Name == "ElectricFrog") then
+		table.insert(picks, d)
+	end
+end
+check(#picks == 2, "mutation cards " .. #picks)
+for _, d in picks do
+	click(d)
+end
+shot("mutation")
+frames(40)
+click(find(gui.Mutation, "MUTATE"))
+check(data().mutation ~= nil, "mutation started from the UI")
+sim.advance(21)
+check(gui.Left.Menu.Mutation.Badge.Visible, "ready badge")
+click(find(gui.Mutation, "CLAIM"))
+check(data().mutation == nil, "claimed from the UI")
+sim.advance(10)
+frames(5)
+check(gui:FindFirstChild("Reveal") == nil, "reveal closes itself")
+
+click(gui.Left.Menu.Upgrades)
+S.EconomyService.set(me, 3.4e6)
+click(find(gui.Upgrades, "$500"))
+check(data().upgrades.Income == 1, "upgrade from the UI")
+S.UpgradeService.buy(me, "Lab")
+frames(40)
+shot("upgrades")
+click(gui.Left.Menu.Index)
+shot("index")
+click(gui.Left.Menu.Rebirth)
+shot("rebirth")
+
+print("• клиент: кнопки на карте, яйцо")
+local points = sim.service("CollectionService"):GetTagged("PanelPoint")
+check(#points >= 9, "panel points " .. #points)
+for _, p in points do
+	sim.event(p.Prompt, "Triggered"):fire(me)
+	frames(20)
+	check(gui[p:GetAttribute("Panel")].Visible, "prompt opens " .. p:GetAttribute("Panel"))
+	if p:GetAttribute("Arg") == "Epic" then
+		shot("eggs")
+		sim.advance(1)
+		local n = data().stats.hatched
+		click(find(gui.Eggs, "OPEN"))
+		check(data().stats.hatched == n + 1, "egg opened from the UI")
+		sim.advance(3)
+		frames(40)
+		shot("reveal")
+		sim.advance(8)
+	end
+end
+click(gui[points[#points]:GetAttribute("Panel")].Header.Close)
+
+print("• клиент: щит, кража, переноска")
+S.BaseService.of(me).shieldUntil = 0
+me:SetAttribute("ShieldUntil", 0)
+sim.advance(0.5)
+click(gui.ShieldHolder.Shield)
+check(S.BaseService.isShielded(me), "shield from the UI")
+local bots = {}
+for i = 2, 8 do
+	local b = sim.join(i, ({ "Dreamer", "SigmaPro", "CookieMaster", "Nova", "PixelFox", "Luna", "Max" })[i - 1])
+	sim.advance(0.6)
+	for _ = 1, 8 do
+		S.EconomyService.set(b, 1e8)
+		S.UpgradeService.unlockPad(b)
+		S.UpgradeService.buy(b, "Lab")
+	end
+	local ids = { "CosmicHorror", "MagmaPlasma", "VoidMonster", "AncientEntity", "Unknown001", "ExperimentZero", "StormRay", "ClockworkOwl", "ToxicMonster", "CyberSlime", "InkSquid", "MagnetCrab" }
+	for k = 1, 12 do
+		S.SpecimenService.grant(b, ids[(k + i) % #ids + 1], if k % 5 == 0 then "Rainbow" else nil)
+	end
+	S.EconomyService.set(b, (12 - i) * 1.3e6)
+	bots[i] = b
+end
+sim.advance(4)
+local thief = bots[2]
+S.BaseService.of(thief).shieldUntil = 0
+sim.advance(0.5)
+me.Character:PivotTo(CFrame.new((S.BaseService.of(thief).model.Pads.Pad1.Top.CFrame * CFrame.new(0, 2, -5)).Position))
+sim.advance(0.3)
+local prompt = S.BaseService.of(thief).slots[1].model.Root.StealPrompt
+check(prompt.Enabled, "steal prompt is visible on others' bases")
+check(not S.BaseService.of(me).slots[1].model.Root.StealPrompt.Enabled, "hidden on own base")
+sim.event(prompt, "PromptButtonHoldBegan"):fire(me)
+sim.advance(2.6)
+sim.event(prompt, "Triggered"):fire(me)
+sim.advance(0.5)
+frames(10)
+check(me:GetAttribute("Carrying") ~= nil and gui.CarryBanner.Visible, "carry banner")
+shot("carry")
+click(find(gui.CarryBanner, "Drop"))
+check(me:GetAttribute("Carrying") == nil, "drop from the UI")
+-- эффекты, которые прошлые шаги не задели
+for _, e in { { "Stunned", { from = Vector3.zero, time = 1 } }, { "Alarm", {} }, { "Rebirth", { count = 1 } }, { "Collect", { amount = 5 } }, { "StealSuccess", { id = "Blob" } }, { "Swing", { userId = 1 } } } do
+	sim.exec(sctx, function()
+		S.Net.effect(me, e[1], e[2])
+	end)
+	frames(5)
+end
+S.EconomyService.set(me, 1e6)
+sim.advance(1)
+click(gui.Left.Menu.Rebirth)
+click(find(gui.Rebirth, "REBIRTH"))
+check(data().rebirths == 0, "rebirth asks for confirmation")
+click(find(gui.Rebirth, "ARE YOU SURE"))
+check(data().rebirths == 1, "rebirth from the UI")
+sim.advance(6)
+frames(120)
+
+for _, e in sim.errors do
+	print("  ERROR: " .. e)
+end
+for _, w in sim.warnings do
+	print("  WARN: " .. w)
+end
+check(#sim.errors == 0 and #sim.warnings == 0, "no script errors")
+
+if outDir then
+	for _ = 1, 12 do
+		S.EconomyService.set(me, 1e9)
+		S.UpgradeService.unlockPad(me)
+	end
+	for _, id in { "Blob", "ShadowCat", "ElectricFrog", "CrystalBeast", "FrostFox", "GoldenSpecimen", "PlasmaBeast", "ThunderDrake", "GalaxyCreature", "PhoenixPrime", "TheObserver", "SlimeKing", "GlacierKraken", "NightWatcher", "MechaCrab", "Singularity" } do
+		S.SpecimenService.grant(me, id)
+	end
+	sim.advance(4)
+	frames(60)
+	fs.writeFile(outDir .. "/world.json", serde.encode("json", { parts = partsOf(sim.workspace) }))
+	-- витрина: все виды в ряд и все черты
+	local Models = sim.loaded(sim.service("ReplicatedStorage").Shared.SpecimenModels, sctx)
+	local list = sim.loaded(sim.service("ReplicatedStorage").Shared.Config.Specimens, sctx).list
+	local items = {}
+	for _, s in list do
+		table.insert(items, { name = s.name, rarity = s.rarity, parts = partsOf(Models.build(s.id)) })
+	end
+	for _, t in { "Toxic", "Frozen", "Golden", "Rainbow", "Void" } do
+		table.insert(items, { name = t .. " Shadow Cat", rarity = t, parts = partsOf(Models.build("ShadowCat", t)) })
+	end
+	fs.writeFile(outDir .. "/lineup.json", serde.encode("json", items))
+end
+print(`\n{passed} passed, {failed} failed`)
+process.exit(if failed > 0 then 1 else 0)

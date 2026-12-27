@@ -1,0 +1,150 @@
+-- Персонаж: скорость, оглушение, дубинка для защиты базы.
+local Players = game:GetService("Players")
+local Shared = game:GetService("ReplicatedStorage").Shared
+local GameConfig = require(Shared.Config.GameConfig)
+
+local CharacterService = {}
+local S: any
+
+local stunnedUntil: { [Player]: number } = {}
+local lastSwing: { [Player]: number } = {}
+
+local function humanoidOf(player: Player): Humanoid?
+	local character = player.Character
+	return character and character:FindFirstChildOfClass("Humanoid")
+end
+
+function CharacterService.isStunned(player: Player): boolean
+	return (stunnedUntil[player] or 0) > os.clock()
+end
+
+function CharacterService.speedOf(player: Player): number
+	if CharacterService.isStunned(player) then
+		return 0
+	end
+	local data = S.PlayerDataService.get(player)
+	local speed = GameConfig.WALK_SPEED + (data and data.upgrades.Speed or 0)
+	if S.StealingService.isCarrying(player) then
+		speed *= GameConfig.CARRY_SPEED
+	end
+	return speed
+end
+
+function CharacterService.refresh(player: Player)
+	local humanoid = humanoidOf(player)
+	if humanoid then
+		humanoid.WalkSpeed = CharacterService.speedOf(player)
+		humanoid.UseJumpPower = false
+		humanoid.JumpHeight = if CharacterService.isStunned(player) then 0 else 7.2
+	end
+end
+
+function CharacterService.stun(player: Player, from: Vector3)
+	stunnedUntil[player] = os.clock() + GameConfig.STUN_TIME
+	CharacterService.refresh(player)
+	S.Net.effect(player, "Stunned", { from = from, time = GameConfig.STUN_TIME })
+	task.delay(GameConfig.STUN_TIME + 0.05, function()
+		if player.Parent then
+			CharacterService.refresh(player)
+		end
+	end)
+end
+
+function CharacterService.swing(player: Player)
+	local t = os.clock()
+	if t - (lastSwing[player] or 0) < GameConfig.BATON_COOLDOWN or CharacterService.isStunned(player) then
+		return
+	end
+	if S.StealingService.isCarrying(player) then
+		return
+	end
+	lastSwing[player] = t
+	local root = S.BaseService.rootOf(player)
+	if not root then
+		return
+	end
+	S.Net.effectAll("Swing", { userId = player.UserId })
+	local best, bestDistance = nil, GameConfig.BATON_RANGE
+	for _, other in Players:GetPlayers() do
+		local target = other ~= player and S.BaseService.rootOf(other)
+		if target then
+			local offset = target.Position - root.Position
+			-- цель должна быть перед игроком; вплотную направление не важно
+			if offset.Magnitude <= bestDistance and (offset.Magnitude < 4 or offset.Unit:Dot(root.CFrame.LookVector) > 0.2) then
+				best, bestDistance = other, offset.Magnitude
+			end
+		end
+	end
+	if best and not CharacterService.isStunned(best) then
+		S.StealingService.onHit(best, player)
+		CharacterService.stun(best, root.Position)
+	end
+end
+
+local function makeBaton(): Tool
+	local tool = Instance.new("Tool")
+	tool.Name = "Stun Baton"
+	tool.ToolTip = "Hit thieves to take your specimen back"
+	tool.CanBeDropped = false
+	tool.Grip = CFrame.new(0, -1.1, 0)
+	local handle = Instance.new("Part")
+	handle.Name = "Handle"
+	handle.Size = Vector3.new(0.4, 1.4, 0.4)
+	handle.Color = Color3.fromRGB(40, 42, 64)
+	handle.Material = Enum.Material.SmoothPlastic
+	handle.CanCollide = false
+	handle.Massless = true
+	handle.Parent = tool
+	local tip = Instance.new("Part")
+	tip.Name = "Tip"
+	tip.Size = Vector3.new(0.6, 2.4, 0.6)
+	tip.Color = Color3.fromRGB(70, 220, 255)
+	tip.Material = Enum.Material.Neon
+	tip.CanCollide = false
+	tip.Massless = true
+	tip.Parent = tool
+	local weld = Instance.new("Weld")
+	weld.Part0 = handle
+	weld.Part1 = tip
+	weld.C0 = CFrame.new(0, 1.9, 0)
+	weld.Parent = tip
+	return tool
+end
+
+function CharacterService.onCharacter(player: Player, character: Model)
+	stunnedUntil[player] = nil
+	local humanoid = character:WaitForChild("Humanoid", 10) :: Humanoid?
+	local root = character:WaitForChild("HumanoidRootPart", 10)
+	if not humanoid or not root then
+		return
+	end
+	humanoid.Died:Connect(function()
+		S.StealingService.cancel(player, "You dropped the specimen!")
+		task.wait(3)
+		if player.Parent and player.Character == character then
+			player:LoadCharacterAsync()
+		end
+	end)
+	CharacterService.refresh(player)
+	local baton = makeBaton()
+	baton.Activated:Connect(function()
+		CharacterService.swing(player)
+	end)
+	baton.Parent = player:WaitForChild("Backpack", 10)
+	-- после того как движок сам поставит персонажа на точку появления
+	task.wait()
+	local at = S.BaseService.spawnCFrame(player)
+	if at and character.Parent then
+		character:PivotTo(at)
+	end
+end
+
+function CharacterService.Init(services)
+	S = services
+	Players.PlayerRemoving:Connect(function(player)
+		stunnedUntil[player] = nil
+		lastSwing[player] = nil
+	end)
+end
+
+return CharacterService

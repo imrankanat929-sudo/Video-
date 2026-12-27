@@ -1,0 +1,61 @@
+{
+  "name": "Steal a Specimen",
+  "tree": {
+    "$className": "DataModel",
+    "Workspace": {
+      "$className": "Workspace",
+      "$properties": { "StreamingEnabled": false, "FallenPartsDestroyHeight": -100 },
+      "Map": { "$path": "assets/Map.rbxm" }
+    },
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "Shared": { "$path": "src/shared" }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "Server": { "$path": "src/server" }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$properties": { "CameraMaxZoomDistance": 60 },
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "Client": { "$path": "src/client" }
+      }
+    },
+    "StarterGui": {
+      "$className": "StarterGui",
+      "$properties": { "ScreenOrientation": "LandscapeSensor" }
+    },
+    "SoundService": {
+      "$className": "SoundService",
+      "$properties": { "RespectFilteringEnabled": true }
+    },
+    "Lighting": {
+      "$className": "Lighting",
+      "$properties": {
+        "Technology": "ShadowMap",
+        "Ambient": [0.47, 0.47, 0.6],
+        "OutdoorAmbient": [0.55, 0.57, 0.7],
+        "Brightness": 2.4,
+        "ClockTime": 14.2,
+        "GeographicLatitude": 25,
+        "GlobalShadows": true,
+        "EnvironmentDiffuseScale": 0.5,
+        "EnvironmentSpecularScale": 0.4
+      },
+      "Atmosphere": {
+        "$className": "Atmosphere",
+        "$properties": { "Density": 0.22, "Offset": 0.1, "Color": [0.78, 0.88, 1], "Decay": [0.55, 0.65, 0.9], "Haze": 0.6, "Glare": 0 }
+      },
+      "Bloom": {
+        "$className": "BloomEffect",
+        "$properties": { "Intensity": 0.55, "Size": 24, "Threshold": 1.3 }
+      },
+      "Color": {
+        "$className": "ColorCorrectionEffect",
+        "$properties": { "Saturation": 0.16, "Contrast": 0.06 }
+      }
+    }
+  }
+}
