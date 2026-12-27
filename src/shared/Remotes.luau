@@ -6,7 +6,7 @@ local EVENTS = { "State", "Notify", "Effect" }
 local FUNCTIONS = {
 	"GetState", "BuySpecimen", "SellSpecimen", "PlaceSpecimen", "StoreSpecimen", "EquipBest",
 	"OpenEgg", "StartMutation", "ClaimMutation", "BuyUpgrade", "UnlockPad", "Rebirth", "ActivateShield",
-	"CancelSteal",
+	"CancelSteal", "ClaimQuest", "ClaimQuestBonus",
 }
 
 local Remotes = {}

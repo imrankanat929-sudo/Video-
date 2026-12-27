@@ -32,7 +32,8 @@ function EconomyService.setup(player: Player)
 	publish(player, data.money)
 end
 
-function EconomyService.add(player: Player, amount: number)
+-- bonus = true: награда, не засчитывается в задание «заработай денег»
+function EconomyService.add(player: Player, amount: number, bonus: boolean?)
 	local data = S.PlayerDataService.get(player)
 	if not data or amount ~= amount or amount <= 0 then
 		return
@@ -43,6 +44,9 @@ function EconomyService.add(player: Player, amount: number)
 	end
 	data.stats.earned += amount
 	publish(player, data.money)
+	if not bonus then
+		S.QuestService.progress(player, "Earn", amount)
+	end
 end
 
 function EconomyService.trySpend(player: Player, amount: number): boolean
@@ -90,7 +94,7 @@ function EconomyService.incomePerSecond(player: Player): number
 	if not data then
 		return 0
 	end
-	local mult, sum = Formulas.playerMult(data), 0
+	local mult, sum = Formulas.playerMult(data) * S.EventService.mult("income"), 0
 	for _, s in data.specimens do
 		if s.s and not S.SpecimenService.isLocked(player, s.u) then
 			sum += Formulas.income(s.id, s.t, mult)
@@ -104,7 +108,7 @@ function EconomyService.tick(player: Player, dt: number)
 	if not data then
 		return
 	end
-	local mult = Formulas.playerMult(data)
+	local mult = Formulas.playerMult(data) * S.EventService.mult("income")
 	for _, s in data.specimens do
 		-- пока существо несёт вор, дохода нет
 		if s.s and not S.SpecimenService.isLocked(player, s.u) then

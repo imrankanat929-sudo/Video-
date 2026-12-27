@@ -25,6 +25,10 @@ function CFrameFixed.lookAt(eye, target, up)
 	return roblox.CFrame.new(eye.X, eye.Y, eye.Z, right.X, u.X, back.X, right.Y, u.Y, back.Y, right.Z, u.Z, back.Z)
 end
 
+function CFrameFixed.fromMatrix(p, x, y, z)
+	return roblox.CFrame.new(p.X, p.Y, p.Z, x.X, y.X, z.X, x.Y, y.Y, z.Y, x.Z, y.Z, z.Z)
+end
+
 local EVENTS = {}
 for _, n in { "PlayerAdded", "PlayerRemoving", "CharacterAdded", "Died", "Activated", "MouseEnter", "MouseLeave", "Triggered",
 	"PromptButtonHoldBegan", "RenderStepped", "Heartbeat", "PreSimulation", "Stepped", "Loaded", "AncestryChanged", "ChildAdded", "Completed" } do
@@ -83,12 +87,12 @@ local function classInfo(class: string)
 	return info
 end
 
--- Диск читаем один раз за процесс: повторные вызовы fs из второго мира иногда навсегда зацикливают Lune
+-- Диск трогаем как можно реже (один раз на файл, без isDir): частые вызовы fs иногда навсегда зацикливают Lune
 local disk = {}
 local function readDisk(path: string)
 	local entry = disk[path]
 	if not entry then
-		entry = if fs.isDir(path) then { list = fs.readDir(path) } else { text = fs.readFile(path) }
+		entry = if not path:find("%.luau$") then { list = fs.readDir(path) } else { text = fs.readFile(path) }
 		disk[path] = entry
 	end
 	return entry
@@ -449,6 +453,7 @@ function Sim.new(options: any?)
 			tagSignal("+", t):fire(o)
 		end
 	end
+	function methods.HasTag(o, t) return raw[o].tags[t] == true end
 	function methods.PivotTo(o, cf)
 		local primary = o.PrimaryPart
 		assert(primary, "PivotTo without PrimaryPart in tests: " .. tostring(o))
@@ -460,6 +465,11 @@ function Sim.new(options: any?)
 		end
 	end
 	function methods.Emit() end
+	function methods.AddItem(_, o, life)
+		task.delay(life, function()
+			methods.Destroy(o)
+		end)
+	end
 	function methods.Play() end
 	-- сеть
 	function methods.FireClient(o, player, ...)

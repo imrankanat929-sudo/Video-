@@ -143,7 +143,7 @@ print("• клиент: интерфейс")
 check(gui.Left.Money.Amount.Text == "$250", "money shown: " .. gui.Left.Money.Amount.Text)
 check(gui.Goal.Visible and gui.Goal:GetChildren()[4] ~= nil, "goal shown")
 shot("start")
-for _, name in { "Shop", "Inventory", "Mutation", "Upgrades", "Rebirth", "Index" } do
+for _, name in { "Shop", "Inventory", "Mutation", "Upgrades", "Rebirth", "Index", "Quests", "Events", "Leaders" } do
 	click(gui.Left.Menu[name])
 	check(gui[name].Visible, name .. " opens")
 	click(gui[name].Header.Close)
@@ -221,7 +221,14 @@ for _, p in points do
 	frames(20)
 	check(gui[p:GetAttribute("Panel")].Visible, "prompt opens " .. p:GetAttribute("Panel"))
 	local egg = p:GetAttribute("Arg")
-	if egg then
+	if egg == "Quantum" then
+		check(find(gui.Eggs, "Needs Rebirth 2") ~= nil, "quantum egg is locked")
+		local n = data().stats.hatched
+		S.EconomyService.set(me, 1e9)
+		click(find(gui.Eggs, "Needs Rebirth"))
+		check(data().stats.hatched == n, "locked egg does not open")
+		S.EconomyService.set(me, 3.4e6)
+	elseif egg then
 		local price = ({ Basic = "$300", Rare = "$3K", Epic = "$25K", Legendary = "$250K", Secret = "$10M" })[egg]
 		check(find(gui.Eggs, "OPEN").Label.Text == "OPEN  " .. price, egg .. " prompt selects its own egg")
 	end
@@ -238,6 +245,47 @@ for _, p in points do
 	end
 end
 click(gui[points[#points]:GetAttribute("Panel")].Header.Close)
+
+print("• клиент: задания, события, лидеры")
+click(gui.Left.Menu.Quests)
+local buy = data().quests.list.Buy
+buy.p, buy.g = 5, 5
+S.PlayerDataService.markDirty(me)
+sim.advance(1)
+check(gui.Left.Menu.Quests.Badge.Visible, "quest badge")
+shot("quests")
+local cash = data().money
+click(gui.Quests.Content.Buy.Claim)
+check(buy.c and data().money >= cash + 1500, "quest reward from the UI")
+check(gui.Quests.Content.Buy.Claim.Label.Text:find("DONE") ~= nil, "claimed quest is marked")
+click(gui.Quests.Content.Bonus.ClaimBonus)
+check(not data().quests.bonus, "bonus needs every quest")
+for _, q in data().quests.list do
+	q.p, q.c = q.g, true
+end
+S.PlayerDataService.markDirty(me)
+sim.advance(1)
+local owned = #data().specimens
+click(gui.Quests.Content.Bonus.ClaimBonus)
+check(data().quests.bonus and #data().specimens == owned + 1, "bonus egg from the UI")
+sim.advance(10)
+frames(5)
+sim.exec(sctx, function() S.EventService.start("CrystalRain") end)
+sim.advance(6)
+frames(30)
+check(gui.EventHolder.Visible and gui.EventHolder.EventBanner.Label.Text:find("Crystal Rain") ~= nil, "event banner")
+check(#sim.workspace.Map.EventZone.Crystals:GetChildren() > 2, "crystals fall")
+click(gui.Left.Menu.Events)
+sim.advance(1)
+check(gui.Events.Content.Head.Status.Text:find("is live") ~= nil, "events panel shows the live event")
+shot("events")
+sim.advance(125)
+check(not gui.EventHolder.Visible and #sim.workspace.Map.EventZone.Crystals:GetChildren() == 0, "event ends and cleans up")
+click(gui.Left.Menu.Leaders)
+sim.advance(4)
+check(gui.Leaders.Content.Row1.Who.Text == "Player", "leaderboard row")
+click(gui.Leaders.Content.Rebirths)
+click(gui.Leaders.Header.Close)
 
 print("• клиент: щит, кража, переноска")
 S.BaseService.of(me).shieldUntil = 0
@@ -279,8 +327,47 @@ check(me:GetAttribute("Carrying") ~= nil and gui.CarryBanner.Visible, "carry ban
 shot("carry")
 click(find(gui.CarryBanner, "Drop"))
 check(me:GetAttribute("Carrying") == nil, "drop from the UI")
+-- способности: каждая обязана отработать без ошибок и вернуть существо на платформу
+print("• клиент: способности и движение существ")
+local FXm = sim.loaded(client.SpecimenFX, cctx)
+local Models2 = sim.loaded(sim.service("ReplicatedStorage").Shared.SpecimenModels, cctx)
+local camera = sim.workspace.CurrentCamera
+local farCamera = camera.CFrame
+local pad = S.BaseService.of(thief).slots[1].model
+camera.CFrame = pad.Root.CFrame * CFrame.new(0, 6, -20)
+local seen = {}
+for _ = 1, 40 do
+	frames(15)
+	seen[tostring(pad.Root.CFrame)] = true
+end
+local distinct = 0
+for _ in seen do
+	distinct += 1
+end
+check(distinct > 20, "specimens move " .. distinct)
+check((pad.Root.Position - S.BaseService.of(thief).model.Pads.Pad1.Top.Position).Magnitude < 9, "specimen stays on its platform")
+for kind in FXm.kinds do
+	local model = Models2.build("GalaxyBeast")
+	model.Parent = sim.workspace
+	local e = { model = model, root = model.PrimaryPart, origin = CFrame.new(0, 5, 0), pos = Vector3.zero, height = 6, roam = 1, actUntil = 0, jumpAt = 0, sinkAt = 0, sinkDepth = 0, wideUntil = 0 }
+	sim.exec(cctx, function()
+		FXm.play(kind, e, roblox.Color3.new(1, 0, 0))
+	end)
+	sim.advance(4)
+	check(e.pos.Magnitude <= 1.01, kind .. " stays on the platform")
+	for _, p in model:GetChildren() do
+		if p:IsA("BasePart") and (p.LocalTransparencyModifier or 0) ~= 0 then
+			check(false, kind .. " leaves the model hidden")
+			break
+		end
+	end
+	model:Destroy()
+end
+sim.advance(5)
+check(#sim.workspace.ClientFX:GetChildren() == 0, "effects clean up after themselves")
+camera.CFrame = farCamera
 -- эффекты, которые прошлые шаги не задели
-for _, e in { { "Stunned", { from = Vector3.zero, time = 1 } }, { "Alarm", {} }, { "Rebirth", { count = 1 } }, { "Collect", { amount = 5 } }, { "StealSuccess", { id = "Blob" } }, { "Swing", { userId = 1 } } } do
+for _, e in { { "Stunned", { from = Vector3.zero, time = 1 } }, { "Alarm", {} }, { "Rebirth", { count = 1 } }, { "Collect", { amount = 5 } }, { "StealSuccess", { id = "Blob" } }, { "Swing", { userId = 1 } }, { "Hatch", { egg = "Quantum", id = "SolarLion" } }, { "LabWork", {} }, { "LabDone", { id = "SlimeKing" } }, { "Purchase", { id = "GalaxyBeast" } }, { "Shield", { position = Vector3.zero } }, { "Crystal", { amount = 5, position = Vector3.zero } }, { "EventStart", { id = "CashRush" } } } do
 	sim.exec(sctx, function()
 		S.Net.effect(me, e[1], e[2])
 	end)

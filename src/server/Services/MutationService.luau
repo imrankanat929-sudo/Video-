@@ -61,7 +61,8 @@ function MutationService.start(player: Player, uidA: number, uidB: number): (boo
 	end
 	S.SpecimenService.remove(player, uidA)
 	S.SpecimenService.remove(player, uidB)
-	data.mutation = { a = { id = a.id, t = a.t }, b = { id = b.id, t = b.t }, ready = os.time() + GameConfig.MUTATION_TIME }
+	data.mutation = { a = { id = a.id, t = a.t }, b = { id = b.id, t = b.t }, ready = os.time() + math.ceil(GameConfig.MUTATION_TIME * S.EventService.mult("mutationTime")) }
+	S.Net.effectAll("LabWork", {})
 	S.PlayerDataService.markDirty(player)
 	return true, "Mutation started!"
 end
@@ -78,9 +79,11 @@ function MutationService.claim(player: Player): (boolean, string?, any?)
 	if not S.SpecimenService.hasRoom(player) then
 		return false, "Inventory is full"
 	end
-	local id, trait = MutationService.resolve(m.a, m.b, Formulas.luck(data.upgrades.Luck), math.random)
+	local id, trait = MutationService.resolve(m.a, m.b, Formulas.luck(data.upgrades.Luck) * S.EventService.mult("mutationLuck"), math.random)
 	data.mutation = nil
 	data.stats.mutations += 1
+	S.QuestService.progress(player, "Mutate", 1)
+	S.Net.effectAll("LabDone", { id = id, trait = trait })
 	S.SpecimenService.grant(player, id, trait)
 	S.PlayerDataService.markDirty(player)
 	if (trait and Mutations.traits[trait].order >= 4) or Rarities[Specimens.byId[id].rarity].order >= 6 then

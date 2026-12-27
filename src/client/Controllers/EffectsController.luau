@@ -5,6 +5,8 @@ local Remotes = require(Shared.Remotes)
 local Specimens = require(Shared.Config.Specimens)
 local Rarities = require(Shared.Config.Rarities)
 local Format = require(Shared.Format)
+local Events = require(Shared.Config.Events)
+local FX = require(script.Parent.Parent.FX)
 local Sounds = require(script.Parent.Parent.Sounds)
 local Kit = require(script.Parent.Parent.UI.Kit)
 local Reveal = require(script.Parent.Parent.UI.Reveal)
@@ -68,15 +70,46 @@ local function popup(text: string, color: Color3)
 	task.delay(1, label.Destroy, label)
 end
 
+local function feet(): Vector3?
+	local r = root()
+	return r and r.Position - Vector3.new(0, 2.8, 0)
+end
+
+local function rarity(id: string)
+	return Rarities[Specimens.byId[id].rarity]
+end
+
+-- Луч энергии: светящийся цилиндр между точками
+local function energy(a: Vector3, b: Vector3, color: Color3, time: number)
+	local d = (b - a).Magnitude
+	for i, w in { 1.1, 0.4 } do
+		local p = FX.part(Vector3.new(w, w, d), CFrame.lookAt((a + b) / 2, b), if i == 1 then color else C.white, time + 0.1)
+		p.Transparency = if i == 1 then 0.4 else 0
+		FX.tween(p, time, { Transparency = 1, Size = Vector3.new(0.05, 0.05, d) })
+	end
+end
+
 local handlers: { [string]: (any) -> () } = {
 	Collect = function(p)
 		Sounds.play("coin")
 		popup("+" .. Format.money(p.amount), Color3.fromRGB(110, 255, 130))
 		burst(Color3.fromRGB(255, 215, 70), 14)
+		local at = feet()
+		if at then
+			FX.ring(at, C.green, 12, 0.5)
+		end
 	end,
 	Purchase = function(p)
 		Sounds.play("buy")
-		burst(Rarities[Specimens.byId[p.id].rarity].color, 30)
+		local r = rarity(p.id)
+		burst(r.color, 30)
+		local at = feet()
+		if at then
+			FX.ring(at, r.color, 8 + r.order * 2, 0.6)
+			if r.order >= 3 then
+				FX.beam(at, r.color, 10 + r.order * 5, 1 + r.order * 0.4, 0.9)
+			end
+		end
 	end,
 	Discover = function(p)
 		-- при открытии яйца и мутации «NEW!» покажет сама сцена
@@ -111,12 +144,78 @@ local handlers: { [string]: (any) -> () } = {
 		if r and (r.Position - p.position).Magnitude < 60 then
 			Sounds.play("buy")
 		end
+		if FX.near(p.position, 160) then
+			FX.ring(p.position, Color3.fromRGB(110, 235, 255), 70, 0.9)
+		end
+	end,
+	Quest = function(p)
+		Sounds.play("reveal")
+		popup("+" .. Format.money(p.amount), C.yellow)
+		burst(C.orange, 40)
+	end,
+	Crystal = function(p)
+		Sounds.play("coin")
+		popup("+" .. Format.money(p.amount), Color3.fromRGB(120, 235, 255))
+		FX.burst(p.position, Color3.fromRGB(90, 225, 255), 18)
+	end,
+	EventStart = function(p)
+		local e = Events.byId[p.id]
+		Sounds.play("epic")
+		flash(e.color, 2)
+		local zone = (workspace :: any).Map.EventZone.Center.Position
+		if FX.near(zone, 260) then
+			FX.beam(zone, e.color, 90, 12, 2)
+			FX.ring(zone, e.color, 84, 1.4)
+		end
+	end,
+	-- яйцо открыли — над гнездом на карте вспышка цвета редкости; видят все рядом
+	Hatch = function(p)
+		local map = (workspace :: any).Map
+		local egg = map.Eggs:FindFirstChild(p.egg .. "Egg") or map.SecretLab:FindFirstChild(p.egg .. "Egg")
+		if egg and FX.near(egg.Shell.Position, 120) then
+			local r = rarity(p.id)
+			local at = egg.Shell.Position
+			FX.burst(at, r.color, 26, 16)
+			FX.ring(at - Vector3.new(0, 3, 0), r.color, 14, 0.7)
+			if r.order >= 4 then
+				FX.beam(at - Vector3.new(0, 3, 0), r.color, 20 + r.order * 5, 4, 1.2)
+			end
+		end
+	end,
+	-- мутация: лучи из входных капсул в среднюю
+	LabWork = function()
+		local lab = (workspace :: any).Map.MutationLab
+		local out = lab.PodOutput.Position
+		if FX.near(out, 130) then
+			for _, pod in lab:GetChildren() do
+				if pod.Name == "PodInput" then
+					energy(pod.Position, out, C.purple, 1.2)
+					FX.bolt(pod.Position + Vector3.new(0, 4, 0), out + Vector3.new(0, 4, 0), Color3.fromRGB(110, 235, 255), 0.25)
+				end
+			end
+			FX.flash(out, C.purple, 30, 1)
+		end
+	end,
+	LabDone = function(p)
+		local out = (workspace :: any).Map.MutationLab.PodOutput.Position
+		if FX.near(out, 130) then
+			local r = rarity(p.id)
+			FX.beam(out - Vector3.new(0, 5, 0), r.color, 34, 7, 1.4)
+			FX.burst(out + Vector3.new(0, 7, 0), r.color, 34, 18)
+		end
 	end,
 	Rebirth = function()
 		Sounds.play("epic")
 		flash(C.pink, 2)
 		popup("REBIRTH!", C.pink)
 		burst(C.pink, 80)
+		local at = feet()
+		if at then
+			FX.beam(at, C.pink, 70, 9, 1.6)
+			for i = 0, 2 do
+				task.delay(i * 0.25, FX.ring, at, if i == 1 then C.yellow else C.pink, 26, 0.9)
+			end
+		end
 	end,
 	Swing = function(p)
 		local other = Players:GetPlayerByUserId(p.userId)

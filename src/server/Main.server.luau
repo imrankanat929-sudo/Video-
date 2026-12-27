@@ -10,6 +10,7 @@ require(ReplicatedStorage:WaitForChild("Shared").Remotes)
 local ORDER = {
 	"Net", "PlayerDataService", "EconomyService", "BaseService", "SpecimenService", "CharacterService",
 	"StealingService", "MutationService", "EggService", "UpgradeService", "RebirthService",
+	"EventService", "QuestService",
 	"VaultService", "LeaderboardService", "PlayerLifecycle",
 }
 

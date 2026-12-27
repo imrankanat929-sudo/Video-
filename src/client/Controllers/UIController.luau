@@ -14,7 +14,7 @@ local player = Players.LocalPlayer
 local UIController = {}
 
 local function buildMoney(parent)
-	local f = make("Frame", { Name = "Money", Size = UDim2.fromOffset(236, 66), BackgroundColor3 = C.cardDark, Parent = parent }, { Kit.corner(16), Kit.stroke(4) })
+	local f = make("Frame", { Name = "Money", Size = UDim2.fromOffset(236, 66), BackgroundColor3 = C.cardDark, Parent = parent }, { Kit.corner(16), Kit.stroke(4, C.green), Kit.gradient(C.white) })
 	Kit.text({ Text = "💵", TextSize = 38, Stroke = 0, Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(8, 7), Parent = f })
 	local amount = Kit.text({ Name = "Amount", Text = "$0", TextSize = 34, Stroke = 3, TextColor3 = Color3.fromRGB(110, 255, 130), TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -74, 0, 38), Position = UDim2.fromOffset(64, 3), Parent = f })
 	local income = Kit.text({ Name = "Income", Text = "+$0/s", TextSize = 17, TextColor3 = C.yellow, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -74, 0, 20), Position = UDim2.fromOffset(64, 40), Parent = f })
@@ -57,12 +57,31 @@ local MENU = {
 	{ panel = "Mutation", text = "Mutate", icon = "🧬", color = C.purple },
 	{ panel = "Upgrades", text = "Upgrades", icon = "⬆", color = C.green },
 	{ panel = "Rebirth", text = "Rebirth", icon = "🌀", color = C.pink },
-	{ panel = "Index", text = "Index", icon = "📖", color = C.teal },
+	{ panel = "Index", text = "Collection", icon = "📖", color = C.teal },
+	{ panel = "Quests", text = "Quests", icon = "📜", color = C.red },
+	{ panel = "Events", text = "Events", icon = "🎉", color = C.violet },
+	{ panel = "Leaders", text = "Top", icon = "🏆", color = C.yellow },
 }
 
+-- Есть ли награда, которую можно забрать
+local function questReady(): boolean
+	local quests = State.data.quests
+	if not quests then
+		return false
+	end
+	local all = true
+	for _, q in quests.list do
+		if q.p >= q.g and not q.c then
+			return true
+		end
+		all = all and q.c
+	end
+	return all and not quests.bonus
+end
+
 local function buildMenu(parent)
-	local holder = make("Frame", { Name = "Menu", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 80), Size = UDim2.fromOffset(180, 270), Parent = parent }, {
-		make("UIGridLayout", { CellSize = UDim2.fromOffset(84, 80), CellPadding = UDim2.fromOffset(10, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
+	local holder = make("Frame", { Name = "Menu", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 80), Size = UDim2.fromOffset(268, 270), Parent = parent }, {
+		make("UIGridLayout", { CellSize = UDim2.fromOffset(82, 80), CellPadding = UDim2.fromOffset(9, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
 	})
 	local badges = {}
 	for i, item in MENU do
@@ -82,6 +101,8 @@ local function buildMenu(parent)
 			task.wait(0.5)
 			local m = State.data.mutation
 			badges.Mutation.Visible = m ~= nil and os.clock() >= m.readyAt
+			badges.Events.Visible = State.event() ~= nil
+			badges.Quests.Visible = questReady()
 			badges.Rebirth.Visible = State.loaded and State.money() >= Formulas.rebirthCost(State.data.rebirths)
 		end
 	end)
@@ -108,6 +129,28 @@ local function buildShield()
 			else
 				b.Label.Text = "⚠ BASE OPEN! Tap to protect"
 				b.BackgroundColor3 = C.red
+			end
+			task.wait(0.25)
+		end
+	end)
+end
+
+-- Полоса текущего события под кнопкой щита
+local function buildEvent()
+	local b = Kit.button({ Name = "EventBanner", Text = "", Color = C.purple, TextSize = 19, Size = UDim2.fromOffset(300, 38), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), OnClick = function()
+		Kit.open("Events")
+	end })
+	local holder = make("Frame", { Name = "EventHolder", BackgroundTransparency = 1, Visible = false, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 0), Size = UDim2.fromOffset(300, 100), Parent = Kit.gui() })
+	b.Position = UDim2.new(0.5, 0, 0, 58)
+	b.Parent = holder
+	Kit.scaled(holder)
+	task.spawn(function()
+		while true do
+			local active, left = State.event()
+			holder.Visible = active ~= nil
+			if active then
+				b.Label.Text = `{active.icon} {active.name}  {Format.time(left)}`
+				b.BackgroundColor3 = active.color:Lerp(C.stroke, 0.35)
 			end
 			task.wait(0.25)
 		end
@@ -151,13 +194,14 @@ end
 
 function UIController.start()
 	Kit.watchViewport()
-	local left = make("Frame", { Name = "Left", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 12, 0, 8), Size = UDim2.fromOffset(240, 360), Parent = Kit.gui() })
+	local left = make("Frame", { Name = "Left", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 0), Position = UDim2.new(0, 12, 0, 8), Size = UDim2.fromOffset(268, 360), Parent = Kit.gui() })
 	Kit.scaled(left)
 	buildMoney(left)
 	buildMenu(left)
 	buildShield()
+	buildEvent()
 	buildGoal()
-	for _, name in { "ShopPanel", "InventoryPanel", "MutationPanel", "UpgradePanel", "RebirthPanel", "IndexPanel", "EggPanel" } do
+	for _, name in { "ShopPanel", "InventoryPanel", "MutationPanel", "UpgradePanel", "RebirthPanel", "IndexPanel", "EggPanel", "QuestPanel", "EventPanel", "LeaderPanel" } do
 		(require(UI:WaitForChild(name)) :: any)()
 	end
 end

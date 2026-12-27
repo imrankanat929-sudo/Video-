@@ -10,6 +10,9 @@ function LeaderboardService.update()
 	for _, player in Players:GetPlayers() do
 		local data = S.PlayerDataService.get(player)
 		if data then
+			-- таблица в интерфейсе читает атрибуты (Money и Income ставит EconomyService)
+			player:SetAttribute("Steals", data.stats.steals)
+			player:SetAttribute("Rebirths", data.rebirths)
 			table.insert(rows, { name = player.DisplayName, money = data.money })
 		end
 	end

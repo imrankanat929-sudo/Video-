@@ -3,12 +3,14 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 local Formulas = require(ReplicatedStorage.Shared.Formulas)
+local Events = require(ReplicatedStorage.Shared.Config.Events)
 
 local player = Players.LocalPlayer
 
 local State = {
 	data = { specimens = {}, upgrades = {}, pads = 4, rebirths = 0, index = {}, mutation = nil, stats = {} } :: any,
 	loaded = false,
+	player = player,
 }
 
 local listeners: { () -> () } = {}
@@ -20,6 +22,19 @@ end
 
 function State.mult(): number
 	return Formulas.playerMult(State.data)
+end
+
+-- Текущее событие сервера (или nil) и сколько секунд осталось до его конца либо до следующего
+function State.event(): (any, number)
+	local active = Events.byId[workspace:GetAttribute("EventId") or ""]
+	local at = workspace:GetAttribute(if active then "EventEnds" else "EventNext") or 0
+	return active, math.max(0, at - workspace:GetServerTimeNow())
+end
+
+-- Удача яиц с учётом события: шансы в интерфейсе обязаны совпадать с серверными
+function State.luck(): number
+	local active = State.event()
+	return Formulas.luck(State.data.upgrades.Luck) * (active and active.luck or 1)
 end
 
 function State.onChange(fn: () -> ())
@@ -35,11 +50,15 @@ function State.onMoney(fn: (number) -> ())
 end
 
 local function apply(snapshot)
+	local before = State.data.mutation
 	State.data = snapshot
 	State.loaded = true
 	if snapshot.mutation then
 		-- время считаем от своих часов: часы сервера и клиента могут расходиться
-		snapshot.mutation.readyAt = os.clock() + snapshot.mutation.remaining
+		local m = snapshot.mutation
+		m.readyAt = os.clock() + m.remaining
+		-- полная длительность для полосы прогресса: во время события мутации короче
+		m.total = if before and math.abs(before.readyAt - m.readyAt) < 2 then before.total else m.remaining
 	end
 	for _, fn in listeners do
 		task.spawn(fn)

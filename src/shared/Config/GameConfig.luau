@@ -6,7 +6,8 @@ local GameConfig = {
 	SELL_RATIO = 0.5,
 
 	START_PADS = 4,
-	MAX_PADS = 16,
+	MAX_PADS = 24, -- 1–16 на первом этаже, 17–24 на втором
+	FLOOR2_LAB = 3, -- второй этаж появляется с этого уровня лаборатории или когда занят первый
 
 	-- Щит
 	SHIELD_DURATION = 60,
@@ -41,6 +42,11 @@ local GameConfig = {
 	RECIPE_CHANCE = 0.7,
 
 	INDEX_BONUS = 0.01, -- +1% дохода за каждый открытый вид
+
+	-- События сервера
+	EVENT_FIRST = 240,
+	EVENT_INTERVAL = 600,
+	EVENT_DURATION = 120,
 
 	AUTOSAVE = 60,
 	DATASTORE = "StealASpecimen_v1",

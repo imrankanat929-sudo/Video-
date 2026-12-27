@@ -15,6 +15,7 @@ local GameConfig = require(Shared.Config.GameConfig)
 local Specimens = require(Shared.Config.Specimens)
 local Mutations = require(Shared.Config.Mutations)
 local Upgrades = require(Shared.Config.Upgrades)
+local Quests = require(Shared.Config.Quests)
 local Remotes = require(Shared.Remotes)
 
 local PlayerDataService = {}
@@ -30,6 +31,7 @@ export type Data = {
 	pads: number,
 	index: { [string]: boolean },
 	mutation: any?,
+	quests: any?,
 	stats: { [string]: number },
 }
 
@@ -107,6 +109,20 @@ function PlayerDataService.sanitize(raw: any): Data
 				})
 			end
 		end
+	end
+	local q = raw.quests
+	if type(q) == "table" and type(q.list) == "table" then
+		local list = {}
+		for _, def in Quests.list do
+			local s = q.list[def.id]
+			if type(s) == "table" then
+				local goal = num(s.g, def.goal, 1, GameConfig.MAX_MONEY)
+				list[def.id] = { p = num(s.p, 0, 0, goal), g = goal, c = s.c == true }
+			else
+				list[def.id] = { p = 0, g = def.goal, c = false }
+			end
+		end
+		d.quests = { day = num(q.day, 0, 0, 1e9), bonus = q.bonus == true, list = list }
 	end
 	local m = raw.mutation
 	if type(m) == "table" and type(m.a) == "table" and type(m.b) == "table" and Specimens.byId[m.a.id] and Specimens.byId[m.b.id] then
@@ -247,7 +263,7 @@ local function snapshot(data: Data)
 	end
 	return {
 		specimens = list, upgrades = data.upgrades, pads = data.pads,
-		rebirths = data.rebirths, index = data.index, mutation = mutation, stats = data.stats,
+		rebirths = data.rebirths, index = data.index, mutation = mutation, stats = data.stats, quests = data.quests,
 	}
 end
 

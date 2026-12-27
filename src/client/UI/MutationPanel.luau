@@ -1,7 +1,6 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local Mutations = require(Shared.Config.Mutations)
 local Specimens = require(Shared.Config.Specimens)
-local GameConfig = require(Shared.Config.GameConfig)
 local Formulas = require(Shared.Formulas)
 local Format = require(Shared.Format)
 local State = require(script.Parent.Parent.State)
@@ -99,7 +98,7 @@ return function()
 		bar.Visible = m ~= nil
 		if m then
 			local remaining = m.readyAt - os.clock()
-			fill.Size = UDim2.fromScale(math.clamp(1 - remaining / GameConfig.MUTATION_TIME, 0, 1), 1)
+			fill.Size = UDim2.fromScale(math.clamp(1 - remaining / math.max(1, m.total), 0, 1), 1)
 			hint.Text = if remaining > 0 then "Mixing DNA... " .. Format.time(remaining) else "The mutation is ready!"
 			action.Label.Text = if remaining > 0 then "PLEASE WAIT" else "CLAIM!"
 			action.BackgroundColor3 = if remaining > 0 then C.gray else C.green

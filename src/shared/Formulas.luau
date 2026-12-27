@@ -5,6 +5,8 @@ local Specimens = require(Config.Specimens)
 local Mutations = require(Config.Mutations)
 local Upgrades = require(Config.Upgrades)
 local Rarities = require(Config.Rarities)
+local Quests = require(Config.Quests)
+local Format = require(script.Parent.Format)
 
 local Formulas = {}
 
@@ -117,6 +119,29 @@ function Formulas.traitOdds(luck: number)
 		o.chance = o.weight / total
 	end
 	return out
+end
+
+-- Две значащие цифры: 12 345 -> 12 000
+function Formulas.roundNice(n: number): number
+	local p = 10 ^ math.max(0, math.floor(math.log10(math.max(n, 1))) - 1)
+	return math.floor(n / p) * p
+end
+
+function Formulas.questReward(quest, income: number): number
+	return Formulas.roundNice(math.max(quest.reward, income * quest.minutes * 60))
+end
+
+function Formulas.questText(quest, goal: number): string
+	return if quest.money then "Earn " .. Format.money(goal) else quest.text
+end
+
+function Formulas.bonusEgg(rebirths: number): string
+	return Quests.bonusEggs[math.min(rebirths, #Quests.bonusEggs)]
+end
+
+-- С какого момента у базы есть второй этаж
+function Formulas.hasFloor2(lab: number?, pads: number): boolean
+	return (lab or 0) >= GameConfig.FLOOR2_LAB or pads >= 16
 end
 
 function Formulas.pick(odds, roll: number): string

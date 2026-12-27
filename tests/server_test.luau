@@ -430,8 +430,8 @@ test("яйца, улучшения, платформы, rebirth", function()
 	w.sim.advance(1)
 	check(w.call(p, "BuyUpgrade", "Lab") == true, "lab upgrade")
 	check(w.S.BaseService.of(p).model.Sign.Back.Line2.Text == "LAB LV. 1", "sign shows lab level")
-	for i = 5, 16 do
-		w.give(p, 1e9)
+	for i = 5, 24 do
+		w.give(p, 1e12)
 		w.sim.advance(1)
 		check(w.call(p, "UnlockPad") == true and w.data(p).pads == i, "pad " .. i)
 	end
@@ -448,7 +448,7 @@ test("яйца, улучшения, платформы, rebirth", function()
 	w.sim.advance(1.1)
 	check(w.call(p, "Rebirth") == true, "rebirth")
 	local d = w.data(p)
-	check(d.rebirths == 1 and #d.specimens == 0 and next(d.upgrades) == nil and d.money == 500 and d.pads == 16, "rebirth reset")
+	check(d.rebirths == 1 and #d.specimens == 0 and next(d.upgrades) == nil and d.money == 500 and d.pads == 24, "rebirth reset")
 	check(w.F.rebirthMult(1) == 1.5 and w.F.rebirthMult(2) == 2 and w.F.rebirthMult(3) == 3, "rebirth multipliers")
 	check(p.Character.Humanoid.WalkSpeed == 20, "speed reset")
 	-- переполнение инвентаря
@@ -467,8 +467,222 @@ test("яйца, улучшения, платформы, rebirth", function()
 		placed += if s.s then 1 else 0
 		best = best or (s.id == "TheObserver" and s.s ~= nil)
 	end
-	check(placed == 16 and best, "equip best fills pads")
+	check(placed == 24 and best, "equip best fills pads")
 	w.clean("progress")
+end)
+
+test("базы: облик по уровню лаборатории и второй этаж", function()
+	local w = boot({})
+	local p = w.join(1, "Ann")
+	local base = w.S.BaseService.of(p)
+	local m = base.model
+	local function shown(name) return m.Stages:FindFirstChild(name) ~= nil end
+	check(#m.Stages:GetChildren() == 0, "a new base starts plain")
+	check(m.Pads.Pad17.Transparency == 1 and not m.Pads.Pad17.CanCollide and m.Pads.Pad16.CanCollide, "second floor pads are hidden")
+	for lab = 1, 5 do
+		w.give(p, 1e12)
+		w.sim.advance(0.5)
+		check(w.call(p, "BuyUpgrade", "Lab") == true, "lab " .. lab)
+		for k = 1, 5 do
+			check(shown("Lab" .. k) == (k <= lab), `level {lab}: stage {k}`)
+		end
+		check(shown("Floor2") == (lab >= 3), `level {lab}: second floor`)
+	end
+	check(m.Pads.Pad17.Transparency == 0 and m.Pads.Pad17.CanCollide, "second floor pads appear")
+	for _ = 5, 20 do
+		w.give(p, 1e12)
+		w.sim.advance(1)
+		w.call(p, "UnlockPad")
+	end
+	for _ = 1, 20 do
+		w.S.SpecimenService.grant(p, "SolarLion")
+	end
+	w.sim.advance(1)
+	check(base.slots[20] ~= nil and base.slots[20].model.Root.Position.Y > 14, "specimens stand on the second floor")
+	check(w.S.BaseService.contains(base, base.slots[20].model.Root.Position + Vector3.new(0, 3, 0)), "second floor belongs to the base")
+	-- украсть со второго этажа можно так же, как с первого
+	local thief = w.join(2, "Bob")
+	w.unshield(p)
+	w.move(thief, (m.Pads.Pad20.Top.CFrame * CFrame.new(0, 2, -5)).Position)
+	w.sim.advance(0.2)
+	w.hold(thief, (w.promptOf(p, 20)), 2.6)
+	check(thief:GetAttribute("Carrying") ~= nil, "stealing from the second floor")
+	w.call(thief, "CancelSteal")
+	w.sim.leave(p)
+	w.sim.advance(1)
+	check(#m.Stages:GetChildren() == 0 and m.Pads.Pad20.Transparency == 1, "base resets for the next player")
+	w.clean("bases")
+end)
+
+test("задания: счёт, награды, новый день, приз", function()
+	local w = boot({})
+	local p = w.join(1, "Ann")
+	local function q() return w.data(p).quests end
+	check(q() ~= nil and q().list.Buy.p == 0 and q().list.Earn.g >= 5000, "quests are issued")
+	check(w.call(p, "ClaimQuest", "Buy") == false, "unfinished quest gives nothing")
+	check(w.call(p, "ClaimQuest", "Nope") == false and w.call(p, "ClaimQuest", 5) == false, "bad quest ids")
+	w.give(p, 1e6)
+	for i = 1, 5 do
+		w.sim.advance(1)
+		check(w.call(p, "BuySpecimen", "Blob") == true and q().list.Buy.p == i, "buy counts " .. i)
+	end
+	for i = 1, 3 do
+		w.sim.advance(2)
+		check(w.call(p, "OpenEgg", "Basic") == true and q().list.Hatch.p == i, "hatch counts " .. i)
+	end
+	local money = w.data(p).money
+	w.sim.advance(1)
+	check(w.call(p, "ClaimQuest", "Buy") == true and w.data(p).money >= money + 1500, "reward")
+	money = w.data(p).money
+	w.sim.advance(1)
+	check(w.call(p, "ClaimQuest", "Buy") == false and w.data(p).money - money < 1000, "reward is given once")
+	-- награда сама по себе не продвигает «заработай денег»
+	local earned = q().list.Earn.p
+	w.S.EconomyService.add(p, 777, true)
+	check(q().list.Earn.p == earned, "rewards do not count as earnings")
+	w.S.EconomyService.add(p, 1e7)
+	check(q().list.Earn.p == q().list.Earn.g, "earn quest is capped")
+	w.sim.advance(1.1)
+	check(w.call(p, "ClaimQuestBonus") == false, "bonus needs every quest")
+	-- мутация
+	w.S.SpecimenService.grant(p, "Blob")
+	w.S.SpecimenService.grant(p, "ElectricFrog")
+	local n = #w.data(p).specimens
+	w.give(p, 1e7)
+	w.sim.advance(1)
+	w.call(p, "StartMutation", w.data(p).specimens[n - 1].u, w.data(p).specimens[n].u)
+	w.sim.advance(22)
+	w.call(p, "ClaimMutation")
+	check(q().list.Mutate.p == 1, "mutation counts")
+	-- кражи
+	local owner = w.join(2, "Bob")
+	for i = 1, 2 do
+		w.S.SpecimenService.grant(owner, "Blob")
+		w.sim.advance(1)
+		w.S.BaseService.of(p).shieldUntil = 0
+		w.unshield(owner)
+		w.move(p, w.byPad(owner))
+		w.sim.advance(0.3)
+		w.hold(p, (w.promptOf(owner, 1)), 2.6)
+		w.walk(p, w.home(p))
+		w.sim.advance(1)
+		check(q().list.Steal.p == i, "steal counts " .. i)
+		w.sim.advance(60)
+	end
+	for _, id in { "Steal", "Hatch", "Earn", "Mutate" } do
+		w.sim.advance(1)
+		check(w.call(p, "ClaimQuest", id) == true, "claim " .. id)
+	end
+	w.sim.advance(1.1)
+	local count = #w.data(p).specimens
+	local ok, _, prize = w.call(p, "ClaimQuestBonus")
+	check(ok == true and prize.egg == "Rare" and #w.data(p).specimens == count + 1, "bonus prize")
+	w.sim.advance(1.1)
+	check(w.call(p, "ClaimQuestBonus") == false, "bonus is given once")
+	-- перезаход сохраняет прогресс, новый день выдаёт новые
+	w.sim.leave(p)
+	w.sim.advance(8)
+	p = w.join(1, "Ann")
+	w.sim.advance(1)
+	check(q().bonus and q().list.Buy.c, "progress is saved")
+	q().day -= 1
+	w.sim.advance(11)
+	check(not q().bonus and q().list.Buy.p == 0 and not q().list.Buy.c, "a new day brings new quests")
+	w.clean("quests")
+end)
+
+test("события: очередь, множители, кристаллы, квантовое яйцо", function()
+	local w = boot({})
+	local p = w.join(1, "Ann")
+	local E = w.S.EventService
+	check(w.sim.workspace:GetAttribute("EventId") == nil and w.sim.workspace:GetAttribute("EventNext") > 0, "quiet start")
+	w.S.SpecimenService.grant(p, "LavaCreature")
+	w.sim.advance(1)
+	local income = w.S.EconomyService.incomePerSecond(p)
+	E.start("CashRush")
+	check(math.abs(w.S.EconomyService.incomePerSecond(p) - income * 2) < 1e-6, "double income")
+	E.stop()
+	check(w.S.EconomyService.incomePerSecond(p) == income, "income returns to normal")
+	local luck = w.S.EggService.luckOf(p)
+	E.start("LuckyStars")
+	check(math.abs(w.S.EggService.luckOf(p) - luck * 1.5) < 1e-6, "lucky eggs")
+	E.stop()
+	E.start("MutationStorm")
+	w.S.SpecimenService.grant(p, "Blob")
+	w.S.SpecimenService.grant(p, "ElectricFrog")
+	w.give(p, 1e7)
+	local list = w.data(p).specimens
+	check(w.call(p, "StartMutation", list[2].u, list[3].u) == true, "mutation during the storm")
+	w.sim.advance(6)
+	check(w.call(p, "ClaimMutation") == true, "mutation takes 5 seconds")
+	E.stop()
+	E.start("CrystalRain")
+	w.sim.advance(20)
+	local crystals = w.sim.workspace.Map.EventZone.Crystals
+	check(#crystals:GetChildren() >= 10, "crystals fall")
+	local before = w.data(p).money
+	local c = crystals:GetChildren()[1]
+	w.move(p, c.Position)
+	w.sim.advance(0.3)
+	check(w.data(p).money >= before + E.crystalReward(p) * 0.99 and c.Parent == nil, "crystal pays")
+	w.sim.advance(200)
+	check(#crystals:GetChildren() == 0 and w.sim.workspace:GetAttribute("EventId") == nil, "event ends by itself")
+	local seen, kinds = {}, 0
+	for _ = 1, 260 do
+		w.sim.advance(10)
+		local id = w.sim.workspace:GetAttribute("EventId")
+		if id and not seen[id] then
+			seen[id] = true
+			kinds += 1
+		end
+	end
+	check(kinds == 4, "all events take turns " .. kinds)
+	E.stop()
+	w.give(p, 1e9)
+	w.sim.advance(2)
+	check(w.call(p, "OpenEgg", "Quantum") == false and w.data(p).money >= 1e9, "quantum egg needs rebirths")
+	w.data(p).rebirths = 2
+	w.sim.advance(2)
+	check(w.call(p, "OpenEgg", "Quantum") == true, "quantum egg opens at rebirth 2")
+	w.clean("events")
+end)
+
+test("старые сохранения открываются после обновления", function()
+	local stores = {}
+	local w = boot(stores)
+	local p = w.join(1, "Ann")
+	w.give(p, 123456)
+	for _, id in { "Blob", "ShadowCat", "TheObserver" } do
+		w.S.SpecimenService.grant(p, id, if id == "ShadowCat" then "Golden" else nil)
+	end
+	w.data(p).upgrades.Lab = 2
+	w.data(p).pads = 16
+	w.data(p).rebirths = 3
+	w.sim.leave(p)
+	w.sim.advance(8)
+	-- так выглядела запись до обновления: заданий в ней нет
+	local touched = 0
+	local function strip(t)
+		for k, x in t do
+			if k == "quests" then
+				t[k] = nil
+				touched += 1
+			elseif type(x) == "table" then
+				strip(x)
+			end
+		end
+	end
+	strip(stores)
+	check(touched == 1, "old record prepared")
+	local w2 = boot(stores)
+	local q = w2.join(1, "Ann")
+	local d = w2.data(q)
+	check(d.money >= 123456 and d.pads == 16 and d.rebirths == 3 and d.upgrades.Lab == 2 and #d.specimens == 3, "nothing is lost")
+	check(d.specimens[2].t == "Golden" or d.specimens[2].trait == "Golden", "traits survive")
+	check(d.quests ~= nil and d.quests.list.Buy.p == 0, "quests appear")
+	check(w2.S.BaseService.of(q).model.Stages:FindFirstChild("Floor2") ~= nil, "a full first floor opens the second one")
+	w.clean("old")
+	w2.clean("migration")
 end)
 
 test("сохранения: перезаход, блокировка сессии, сбои, выключение сервера", function()
@@ -529,7 +743,7 @@ test("сохранения: перезаход, блокировка сесси�
 		money = -5, pads = 99, rebirths = "x", upgrades = { Income = 999, Fake = 3 }, index = { Blob = true, Gone = true },
 		specimens = { { u = 1, id = "Blob", s = 1 }, { u = 1, id = "Eyeball", s = 1 }, { id = "Deleted" }, 5 }, mutation = { a = 1 },
 	})
-	check(clean.money == 0 and clean.pads == 16 and clean.rebirths == 0 and clean.upgrades.Income == 25 and clean.upgrades.Fake == nil, "sanitize scalars")
+	check(clean.money == 0 and clean.pads == 24 and clean.rebirths == 0 and clean.upgrades.Income == 25 and clean.upgrades.Fake == nil, "sanitize scalars")
 	check(#clean.specimens == 2 and clean.specimens[1].u ~= clean.specimens[2].u and clean.specimens[2].s == nil and clean.mutation == nil and clean.index.Gone == nil, "sanitize lists")
 end)
 

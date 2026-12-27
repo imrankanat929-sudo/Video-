@@ -131,6 +131,7 @@ local function succeed(player: Player)
 	end
 	local data = S.PlayerDataService.get(player)
 	data.stats.steals += 1
+	S.QuestService.progress(player, "Steal", 1)
 	S.PlayerDataService.markDirty(player)
 	S.Net.notify(player, `{name} is yours!`, "good")
 	S.Net.effect(player, "StealSuccess", { id = c.id, trait = c.trait })
@@ -279,8 +280,8 @@ end
 ------------------------------------------------------------------ ДИКИЕ СУЩЕСТВА
 
 local WILD_POOL = {
-	{ id = "FrostFox", chance = 0.26 }, { id = "MagnetCrab", chance = 0.24 }, { id = "ToxicMonster", chance = 0.2 },
-	{ id = "LavaCreature", chance = 0.14 }, { id = "ClockworkOwl", chance = 0.09 }, { id = "PlasmaBeast", chance = 0.05 },
+	{ id = "FrostFox", chance = 0.12 }, { id = "CrystalWolf", chance = 0.07 }, { id = "NeonSpider", chance = 0.07 }, { id = "MagnetCrab", chance = 0.24 }, { id = "ToxicMonster", chance = 0.1 }, { id = "CyberMonkey", chance = 0.1 },
+	{ id = "LavaCreature", chance = 0.14 }, { id = "ClockworkOwl", chance = 0.09 }, { id = "PlasmaBeast", chance = 0.03 }, { id = "PlasmaDragon", chance = 0.02 },
 	{ id = "GoldenSpecimen", chance = 0.019 }, { id = "Unknown001", chance = 0.001 },
 }
 

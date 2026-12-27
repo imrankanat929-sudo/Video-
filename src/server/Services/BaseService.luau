@@ -1,9 +1,12 @@
 -- Базы: выдача игрокам, модели на платформах, щит, сборщик денег.
 local Players = game:GetService("Players")
+local ServerStorage = game:GetService("ServerStorage")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.Config.GameConfig)
 local Formulas = require(Shared.Formulas)
 local Format = require(Shared.Format)
+local Rarities = require(Shared.Config.Rarities)
+local Specimens = require(Shared.Config.Specimens)
 local SpecimenModels = require(Shared.SpecimenModels)
 
 local BaseService = {}
@@ -16,6 +19,7 @@ local LAB_COLORS = { [0] = rgb(70, 190, 255), rgb(60, 230, 140), rgb(255, 205, 5
 type Base = {
 	model: Model, origin: CFrame, owner: Player?, folder: Folder, shield: BasePart, slots: { [number]: any },
 	shieldUntil: number, shieldReady: number, lastCollect: number,
+	stages: { [string]: Instance },
 }
 local bases: { Base } = {}
 local byPlayer: { [Player]: Base } = {}
@@ -30,6 +34,30 @@ local function setSign(base: Base, top: string, bottom: string)
 			(gui :: any).Line1.Text = top;
 			(gui :: any).Line2.Text = bottom
 		end
+	end
+end
+
+--[[
+	Облик по уровню лаборатории: папки Stages/Lab1..Lab5 и Floor2 из карты.
+	Лишние лежат в ServerStorage и не доходят до клиентов — пустые базы ничего не стоят телефонам.
+]]
+local function setStages(base: Base, lab: number, pads: number)
+	for name, stage in base.stages do
+		local on = if name == "Floor2" then Formulas.hasFloor2(lab, pads) else lab >= (tonumber(name:sub(4)) :: number)
+		-- крыша и реактор стоят на втором этаже
+		stage.Parent = if on then (base.model :: any).Stages else ServerStorage
+	end
+end
+
+local function lookPads(base: Base, open: number, floor2: boolean, color: Color3)
+	for _, pad in (base.model :: any).Pads:GetChildren() do
+		local slot = pad:GetAttribute("Slot")
+		local shown = slot <= 16 or floor2
+		pad.Transparency = if shown then 0 else 1
+		pad.CanCollide = shown
+		pad.Color = if slot <= open then rgb(70, 72, 104) else rgb(34, 34, 48)
+		pad.Ring.Color = color
+		pad.Ring.Transparency = if not shown then 1 elseif slot <= open then 0 else 0.85
 	end
 end
 
@@ -85,9 +113,9 @@ function BaseService.release(player: Player)
 	setSign(base, "PLAYER", "BASE")
 	for _, pad in (base.model :: any).Pads:GetChildren() do
 		pad.Top.UnlockPrompt.Enabled = false
-		pad.Color = rgb(44, 45, 68)
-		pad.Ring.Transparency = 0
 	end
+	setStages(base, 0, 0)
+	lookPads(base, 16, false, LAB_COLORS[0])
 end
 
 -- Внешний вид базы: платформы, подсветка, табличка
@@ -101,12 +129,18 @@ function BaseService.refreshLook(player: Player)
 	for _, a in (base.model :: any).Accents:GetChildren() do
 		a.Color = color
 	end
+	setStages(base, lab, data.pads)
+	for _, d in (base.model :: any).Stages:GetDescendants() do
+		if d.Name == "Accent" then
+			d.Color = color
+		end
+	end
+	lookPads(base, data.pads, Formulas.hasFloor2(lab, data.pads), color)
+	for slot, entry in base.slots do
+		(base.model :: any).Pads["Pad" .. slot].Ring.Color = entry.color
+	end
 	for _, pad in (base.model :: any).Pads:GetChildren() do
 		local slot = pad:GetAttribute("Slot")
-		local open = slot <= data.pads
-		pad.Color = if open then rgb(70, 72, 104) else rgb(34, 34, 48)
-		pad.Ring.Color = color
-		pad.Ring.Transparency = if open then 0 else 0.85
 		local prompt = pad.Top.UnlockPrompt
 		prompt.Enabled = slot == data.pads + 1
 		if prompt.Enabled then
@@ -141,7 +175,8 @@ function BaseService.refresh(player: Player)
 		local s = want[slot]
 		if not s or s.u ~= entry.uid then
 			entry.model:Destroy()
-			base.slots[slot] = nil
+			base.slots[slot] = nil;
+			(base.model :: any).Pads["Pad" .. slot].Ring.Color = LAB_COLORS[data.upgrades.Lab or 0]
 		end
 	end
 	local mult = Formulas.playerMult(data)
@@ -155,7 +190,10 @@ function BaseService.refresh(player: Player)
 			S.StealingService.addPrompt(model, player, s)
 			model:AddTag("Specimen")
 			model.Parent = base.folder
-			entry = { uid = s.u, model = model }
+			-- кольцо платформы светится цветом редкости
+			local color = Rarities[Specimens.byId[s.id].rarity].color
+			entry = { uid = s.u, model = model, color = color };
+			(base.model :: any).Pads["Pad" .. slot].Ring.Color = color
 			base.slots[slot] = entry
 		end
 		entry.model:SetAttribute("Income", Formulas.income(s.id, s.t, mult))
@@ -250,9 +288,14 @@ function BaseService.Init(services)
 		specimens.Parent = model
 		bases[i] = {
 			model = model, origin = model.Origin.CFrame, owner = nil, folder = specimens, shield = model.Shield,
-			slots = {}, shieldUntil = 0, shieldReady = 0, lastCollect = 0,
+			slots = {}, shieldUntil = 0, shieldReady = 0, lastCollect = 0, stages = {},
 		}
 		local base = bases[i]
+		for _, stage in model.Stages:GetChildren() do
+			base.stages[stage.Name] = stage
+		end
+		setStages(base, 0, 0)
+		lookPads(base, 16, false, LAB_COLORS[0])
 		model.ShieldConsole.ShieldPrompt.Triggered:Connect(function(player)
 			if player == base.owner then
 				local ok, message = BaseService.activateShield(player)

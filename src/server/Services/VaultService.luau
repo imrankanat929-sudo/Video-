@@ -10,9 +10,9 @@ local VaultService = {}
 local S: any
 
 local POOLS = {
-	{ { id = "LavaCreature", chance = 0.4 }, { id = "StormRay", chance = 0.35 }, { id = "ClockworkOwl", chance = 0.25 } },
-	{ { id = "PlasmaBeast", chance = 0.4 }, { id = "GoldenSpecimen", chance = 0.3 }, { id = "VoidMonster", chance = 0.2 }, { id = "ThunderDrake", chance = 0.1 } },
-	{ { id = "GalaxyCreature", chance = 0.55 }, { id = "AncientEntity", chance = 0.27 }, { id = "PhoenixPrime", chance = 0.13 }, { id = "Unknown001", chance = 0.04 }, { id = "TheObserver", chance = 0.01 } },
+	{ { id = "LavaCreature", chance = 0.25 }, { id = "PharaohScarab", chance = 0.2 }, { id = "StormRay", chance = 0.2 }, { id = "PhantomKnight", chance = 0.18 }, { id = "ClockworkOwl", chance = 0.17 } },
+	{ { id = "PlasmaBeast", chance = 0.25 }, { id = "PlasmaDragon", chance = 0.2 }, { id = "GoldenSpecimen", chance = 0.17 }, { id = "VoidCreature", chance = 0.13 }, { id = "VoidMonster", chance = 0.1 }, { id = "StormGolem", chance = 0.07 }, { id = "CrystalSerpent", chance = 0.05 }, { id = "ThunderDrake", chance = 0.03 } },
+	{ { id = "GalaxyCreature", chance = 0.33 }, { id = "GalaxyBeast", chance = 0.23 }, { id = "AncientGuardian", chance = 0.15 }, { id = "AncientEntity", chance = 0.11 }, { id = "SolarLion", chance = 0.07 }, { id = "PhoenixPrime", chance = 0.04 }, { id = "QuantumMonster", chance = 0.02 }, { id = "Unknown001", chance = 0.04 }, { id = "TheObserver", chance = 0.01 } },
 }
 
 local stock: { Model } = {}

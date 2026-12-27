@@ -122,6 +122,7 @@ function SpecimenService.purchase(player: Player, id: string, price: number): (b
 	end
 	SpecimenService.grant(player, id)
 	S.Net.effect(player, "Purchase", { id = id })
+	S.QuestService.progress(player, "Buy", 1)
 	return true, "You got " .. Specimens.byId[id].name .. "!"
 end
 

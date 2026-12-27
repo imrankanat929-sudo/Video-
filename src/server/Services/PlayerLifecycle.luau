@@ -14,6 +14,7 @@ local function onAdded(player: Player)
 		return
 	end
 	S.EconomyService.setup(player)
+	S.QuestService.refresh(player)
 	S.BaseService.refresh(player)
 	S.BaseService.refreshLook(player)
 	S.BaseService.setShield(player, GameConfig.JOIN_PROTECTION, false)

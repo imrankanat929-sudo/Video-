@@ -15,7 +15,7 @@ local Kit = {}
 Kit.C = {
 	bg = rgb(38, 40, 68), card = rgb(54, 57, 94), cardDark = rgb(28, 29, 50), stroke = rgb(16, 16, 30), white = rgb(255, 255, 255),
 	dim = rgb(172, 178, 214), green = rgb(46, 204, 113), red = rgb(240, 70, 80), blue = rgb(56, 150, 255), purple = rgb(178, 80, 250),
-	yellow = rgb(255, 196, 40), gray = rgb(98, 102, 134), orange = rgb(255, 130, 50), pink = rgb(255, 90, 170), teal = rgb(30, 195, 200),
+	yellow = rgb(255, 196, 40), gray = rgb(98, 102, 134), orange = rgb(255, 130, 50), pink = rgb(255, 90, 170), teal = rgb(30, 195, 200), violet = rgb(110, 90, 255),
 }
 local C = Kit.C
 
@@ -63,7 +63,7 @@ function Kit.stroke(t: number, color: Color3?)
 end
 
 function Kit.gradient(color: Color3)
-	return make("UIGradient", { Rotation = 90, Color = ColorSequence.new(rgb(255, 255, 255), rgb(200, 200, 215)) })
+	return make("UIGradient", { Rotation = 90, Color = ColorSequence.new(color, color:Lerp(rgb(60, 60, 110), 0.3)) })
 end
 
 -- Текст с обводкой. TextScaled + UITextSizeConstraint: длинные строки ужимаются, а не обрезаются.
@@ -132,6 +132,8 @@ function Kit.button(props: any): any
 		Size = props.Size, Position = props.Position or UDim2.new(), AnchorPoint = props.AnchorPoint or Vector2.zero,
 		LayoutOrder = props.LayoutOrder or 0, ZIndex = props.ZIndex or 1,
 	}, { Kit.corner(10), Kit.stroke(3), Kit.gradient(C.white) })
+	-- блик сверху
+	make("Frame", { Name = "Shine", Size = UDim2.new(1, -8, 0.42, 0), Position = UDim2.fromOffset(4, 3), BackgroundColor3 = C.white, BackgroundTransparency = 0.8, ZIndex = 0, Parent = b }, { Kit.corner(8) })
 	Kit.text({ Name = "Label", Text = props.Text or "", TextSize = props.TextSize or 22, Size = UDim2.new(1, -12, 1, -8), Position = UDim2.fromOffset(6, 4), Parent = b })
 	local s = make("UIScale", { Parent = b })
 	b.MouseEnter:Connect(function()
@@ -236,16 +238,18 @@ end
 
 function Kit.panel(name: string, title: string, color: Color3, size: Vector2)
 	local frame = make("Frame", {
-		Name = name, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Name = name, Visible = false, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.54, 0.5),
 		Size = UDim2.fromOffset(size.X, size.Y), BackgroundColor3 = C.bg, ZIndex = 10, Active = true,
-	}, { Kit.corner(18), Kit.stroke(5) })
-	local header = make("Frame", { Name = "Header", Size = UDim2.new(1, 0, 0, 58), BackgroundColor3 = color, Parent = frame }, { Kit.corner(18), Kit.gradient(color) })
+	}, { Kit.corner(18), Kit.stroke(5, color), Kit.gradient(C.white) })
+	local header = make("Frame", { Name = "Header", Size = UDim2.new(1, 0, 0, 58), BackgroundColor3 = color, Parent = frame }, { Kit.corner(18), Kit.gradient(C.white) })
 	-- закрываем нижние скругления шапки
 	make("Frame", { Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 1, -18), BackgroundColor3 = color:Lerp(rgb(0, 0, 0), 0.2), Parent = header })
 	Kit.text({ Name = "Title", Text = title, TextSize = 34, Stroke = 3, Size = UDim2.new(1, -150, 1, -12), Position = UDim2.fromOffset(20, 6), TextXAlignment = Enum.TextXAlignment.Left, ZIndex = 2, Parent = header })
 	Kit.button({ Name = "Close", Text = "X", Color = C.red, TextSize = 26, Size = UDim2.fromOffset(46, 42), AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -10, 0.5, 0), ZIndex = 3, Parent = header, OnClick = function()
 		Kit.close()
 	end })
+	-- цветная полоска-подсветка под шапкой
+	make("Frame", { Name = "Glow", Size = UDim2.new(1, 0, 0, 4), Position = UDim2.fromOffset(0, 58), BackgroundColor3 = color:Lerp(C.white, 0.45), Parent = frame })
 	local content = make("Frame", { Name = "Content", BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 1, -84), Parent = frame })
 	local scale = Kit.scaled(frame)
 	frame.Parent = Kit.gui()

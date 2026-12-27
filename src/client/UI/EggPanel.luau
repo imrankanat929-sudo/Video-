@@ -13,7 +13,7 @@ local SpecimenCard = require(script.Parent.SpecimenCard)
 local C = Kit.C
 
 return function()
-	local panel = Kit.panel("Eggs", "🥚 EGG INCUBATOR", C.yellow, Vector2.new(800, 540))
+	local panel = Kit.panel("Eggs", "🥚 EGG INCUBATOR", C.yellow, Vector2.new(820, 540))
 	local selected = "Basic"
 	local tabs = {}
 	local cards = {}
@@ -37,7 +37,7 @@ return function()
 	end })
 
 	for i, egg in Eggs.list do
-		local tab = Kit.make("TextButton", { Text = "", LayoutOrder = i, Size = UDim2.fromOffset(142, 128), BackgroundColor3 = C.card, Parent = row }, { Kit.corner(12) })
+		local tab = Kit.make("TextButton", { Text = "", LayoutOrder = i, Size = UDim2.fromOffset(122, 128), BackgroundColor3 = C.card, Parent = row }, { Kit.corner(12) })
 		local border = Kit.stroke(3, C.stroke)
 		border.Parent = tab
 		Kit.viewport(EggModel.build(egg, 6), 6, { Size = UDim2.new(1, 0, 0, 84), Parent = tab })
@@ -56,7 +56,7 @@ return function()
 			border.Color = if id == selected then C.white else C.stroke
 			border.Thickness = if id == selected then 4 else 3
 		end
-		local odds = Formulas.eggOdds(egg, Formulas.luck(State.data.upgrades.Luck))
+		local odds = Formulas.eggOdds(egg, State.luck())
 		Kit.sync(cards, odds, function(o)
 			return o.id
 		end, function(o)
@@ -66,8 +66,9 @@ return function()
 			card.income.Text = Format.percent(o.chance)
 			card.income.TextColor3 = Rarities[Specimens.byId[o.id].rarity].color
 		end)
-		open.Label.Text = "OPEN  " .. Format.money(egg.price)
-		open.BackgroundColor3 = if State.money() >= egg.price then C.green else C.gray
+		local locked = State.data.rebirths < (egg.rebirths or 0)
+		open.Label.Text = if locked then `🔒 Needs Rebirth {egg.rebirths}` else "OPEN  " .. Format.money(egg.price)
+		open.BackgroundColor3 = if not locked and State.money() >= egg.price then C.green else C.gray
 	end
 
 	panel.onOpen = function(arg)
@@ -82,5 +83,6 @@ return function()
 		end
 	end
 	State.onChange(live)
+	workspace:GetAttributeChangedSignal("EventId"):Connect(live)
 	State.onMoney(live)
 end
