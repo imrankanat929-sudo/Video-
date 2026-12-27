@@ -27,6 +27,8 @@ local function ang(x: number, y: number, z: number): CFrame
 	return CFrame.Angles(rad(x), rad(y), rad(z))
 end
 
+local FRONT = CFrame.Angles(0, math.pi / 2, 0) -- шип, сужающийся при взгляде спереди
+
 local Builder = {}
 Builder.__index = Builder
 
@@ -78,7 +80,15 @@ function Builder.ball(self, size: Vector3, at, color, material: Enum.Material?, 
 end
 
 function Builder.box(self, size: Vector3, at, color, material: Enum.Material?, name: string?, t: number?)
-	return self:add("box", size, at, color, material, name, t)
+	local least = math.min(size.X, size.Y, size.Z)
+	if least < 0.75 or material == NEON or (t or 0) > 0 or self.square then
+		return self:add("box", size, at, color, material, name, t)
+	end
+	-- крупный блок: три пересекающихся бруска дают ступенчатую фаску вместо острого ребра
+	local e = math.min(0.26, least * 0.16)
+	self:add("box", size - v(e, e, 0), at, color, material, name)
+	self:add("box", size - v(0, e, e), at, color, material, name)
+	return self:add("box", size - v(e, 0, e), at, color, material, name)
 end
 
 function Builder.cyl(self, d: number, h: number, at, color, material: Enum.Material?, name: string?, t: number?)
@@ -99,48 +109,135 @@ function Builder.body(self)
 	self.group, self.pivot = nil, nil
 end
 
--- Острый шип: два клина спина к спине. at — центр основания, шип растёт вдоль +Y.
-function Builder.spike(self, w: number, len: number, at: CFrame, color, material: Enum.Material?, name: string?)
-	self:add("wedge", v(w, len, w / 2), at * cf(0, len / 2, -w / 4), color, material, name)
-	self:add("wedge", v(w, len, w / 2), at * cf(0, len / 2, w / 4) * ang(0, 180, 0), color, material, name)
+-- Деталь конечности с общей точкой вращения: все части лапы или крыла двигаются как одно целое
+local function limbs(self, name: string, pivot: Vector3, fn: () -> ())
+	local group, old = self.group, self.pivot
+	self.group, self.pivot = name, pivot
+	fn()
+	self.group, self.pivot = group, old
 end
 
--- Пара глаз на высоте y, на поверхности z (лицо в -Z)
+-- Гранёный кристалл: два скрещенных лезвия из клиньев, сужается с любой стороны. at — центр основания, растёт вдоль +Y.
+function Builder.gem(self, w: number, len: number, at: CFrame, color, material: Enum.Material?, name: string?)
+	for i = 0, 3 do
+		local h = if i % 2 == 0 then len else len * 0.86
+		self:add("wedge", v(w * 0.42, h, w / 2), at * ang(0, 90 + i * 90, 0) * cf(0, h / 2, -w / 4), if i % 2 == 0 then color else color:Lerp(WHITE, 0.16), material, name)
+	end
+end
+
+-- Рог, ухо, зуб, язык пламени: плавно сужается. Металл, стекло и кристальные виды — гранёные.
+function Builder.spike(self, w: number, len: number, at: CFrame, color, material: Enum.Material?, name: string?)
+	if self.facet or material == METAL or material == GLASS then
+		self:gem(w, len, at, color, material, name)
+		return
+	end
+	self:ball(v(w, len * 1.15, w * 0.8), at * cf(0, len * 0.22, 0), color, material, name)
+	self:ball(v(w * 0.56, len * 0.95, w * 0.5), at * cf(0, len * 0.58, 0), color, material, name)
+end
+
+-- Пара глаз на высоте y, на поверхности z (лицо в -Z): белок или светящаяся радужка, зрачок, блики
 function Builder.eyes(self, y: number, z: number, gap: number, d: number, iris: Color3?)
 	local n = if self.group == "Head" then "HeadEye" else "Eye"
 	for _, s in { -1, 1 } do
+		local x = s * gap
 		if iris then
-			self:ball(v(d, d, d * 0.5), v(s * gap, y, z), iris, NEON, n)
+			self:ball(v(d * 1.28, d * 1.28, d * 0.45), v(x, y, z + d * 0.06), rgb(24, 20, 36), nil, n)
+			self:ball(v(d, d, d * 0.5), v(x, y, z - d * 0.04), iris, NEON, n)
+			self:ball(v(d * 0.36, d * 0.62, d * 0.3), v(x * 0.96, y, z - d * 0.2), BLACK, nil, n)
 		else
-			self:ball(v(d, d * 1.15, d * 0.5), v(s * gap, y, z), WHITE, nil, n)
-			self:ball(v(d * 0.5, d * 0.6, d * 0.3), v(s * gap * 0.9, y, z - d * 0.2), BLACK, nil, n)
+			self:ball(v(d * 1.1, d * 1.25, d * 0.5), v(x, y, z), WHITE, nil, n)
+			self:ball(v(d * 0.68, d * 0.84, d * 0.34), v(x * 0.93, y - d * 0.03, z - d * 0.17), BLACK, nil, n)
 		end
+		self:ball(v(d * 0.25, d * 0.28, d * 0.14), v(x * 0.93 - d * 0.14, y + d * 0.2, z - d * 0.32), WHITE, nil, n)
 	end
 end
 
 function Builder.mouth(self, y: number, z: number, w: number, color: Color3?)
-	self:ball(v(w, w * 0.4, 0.25), v(0, y, z), color or BLACK)
+	self:ball(v(w, w * 0.55, 0.26), v(0, y, z), color or rgb(70, 28, 44))
+	self:ball(v(w * 0.62, w * 0.26, 0.2), v(0, y - w * 0.12, z - 0.07), rgb(255, 120, 145))
 end
 
--- Четыре ноги: диагональные пары шагают в противофазе
+local function shade(c: Color3, k: number): Color3
+	return if k > 0 then c:Lerp(WHITE, k) else c:Lerp(BLACK, -k)
+end
+
+-- Округлая кость от точки a до точки c
+function Builder.bone(self, a: Vector3, c: Vector3, w: number, color, material: Enum.Material?, name: string?)
+	self:ball(v(w, (c - a).Magnitude + w * 0.5, w), CFrame.lookAt((a + c) / 2, c, if math.abs((c - a).Unit.Y) > 0.98 then Vector3.xAxis else Vector3.yAxis) * ang(90, 0, 0), color, material, name)
+end
+
+-- Лапа насекомого: бедро вверх, колено, голень вниз. hip — у тела, foot — на полу, up — высота колена над бедром
+function Builder.insect(self, name: string, hip: Vector3, foot: Vector3, up: number, w: number, color, tip, material: Enum.Material?)
+	limbs(self, name, hip, function()
+		local knee = hip:Lerp(foot, 0.45)
+		knee = v(knee.X, hip.Y + up, knee.Z)
+		self:bone(hip, knee, w, color, material)
+		self:bone(knee, foot, w * 0.72, tip or color, if tip then NEON else material)
+		self:ball(v(1, 1, 1) * w * 1.25, knee, color, material)
+	end)
+end
+
+-- Щупальца по кругу: каждое изгибается наружу и заворачивает кончик
+function Builder.tentacles(self, n: number, r: number, y: number, len: number, w: number, color, second: Color3?, tip: Color3?)
+	for i = 1, n do
+		local a = (i + 0.5) / n * math.pi * 2
+		local dir = v(math.cos(a), 0, math.sin(a))
+		local c = if second and i % 2 == 0 then second else color
+		local p = { dir * r + v(0, y, 0), dir * r * 1.45 + v(0, y - len * 0.5, 0), dir * r * 2.05 + v(0, y - len * 0.92, 0), dir * r * 2.75 + v(0, y - len * 0.78, 0) }
+		limbs(self, "Tail", p[1], function()
+			self:bone(p[1], p[2], w, c)
+			self:bone(p[2], p[3], w * 0.82, c)
+			self:bone(p[3], p[4], w * 0.6, tip or shade(c, 0.2), if tip then NEON else nil)
+		end)
+	end
+end
+
+-- Лепестки, сегменты, панцири: полоса сплюснутых шариков вдоль тела
+function Builder.plates(self, n: number, from: Vector3, to: Vector3, size: Vector3, color, material: Enum.Material?)
+	for i = 0, n - 1 do
+		self:ball(size, from:Lerp(to, i / math.max(1, n - 1)), color, material)
+	end
+end
+
+-- Четыре лапы: бедро, голень, ступня; диагональные пары шагают в противофазе
 function Builder.legs(self, dx: number, dz: number, w: number, h: number, color, material: Enum.Material?)
-	self:box(v(w, h, w), v(-dx, h / 2, -dz), color, material, "Leg1")
-	self:box(v(w, h, w), v(dx, h / 2, dz), color, material, "Leg1")
-	self:box(v(w, h, w), v(dx, h / 2, -dz), color, material, "Leg2")
-	self:box(v(w, h, w), v(-dx, h / 2, dz), color, material, "Leg2")
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			limbs(self, if sx == sz then "Leg1" else "Leg2", v(sx * dx, h, sz * dz), function()
+				self:ball(v(w * 1.5, math.max(h * 0.95, w * 1.3), w * 1.75), v(sx * dx, h * 0.85, sz * dz), color, material)
+				self:cyl(w * 1.05, h * 0.7, v(sx * dx, h * 0.42, sz * dz), color, material)
+				self:ball(v(w * 1.4, w * 0.85, w * 1.8), v(sx * dx, w * 0.36, sz * dz - w * 0.25), shade(color, -0.18), material)
+			end)
+		end
+	end
 end
 
+-- Ступни с тремя пальцами
 function Builder.feet(self, dx: number, d: number, color)
-	self:ball(v(d, d * 0.6, d * 1.3), v(-dx, d * 0.3, -d * 0.2), color, nil, "Leg1")
-	self:ball(v(d, d * 0.6, d * 1.3), v(dx, d * 0.3, -d * 0.2), color, nil, "Leg2")
+	for _, s in { -1, 1 } do
+		limbs(self, if s < 0 then "Leg1" else "Leg2", v(s * dx, d * 0.3 + 0.8, 0), function()
+			self:ball(v(d * 1.05, d * 0.7, d * 1.35), v(s * dx, d * 0.33, -d * 0.15), color)
+			for i = -1, 1 do
+				self:ball(v(d * 0.42, d * 0.4, d * 0.5), v(s * dx + i * d * 0.32, d * 0.2, -d * (0.78 - math.abs(i) * 0.1)), shade(color, 0.12))
+			end
+		end)
+	end
 end
 
--- Крыло из двух пластин с каждой стороны
+-- Крыло: плечо и веер маховых перьев, концы другого цвета
 function Builder.wings(self, y: number, z: number, x: number, span: number, color, material: Enum.Material?, tip: Color3?)
+	local total = span * 1.45
 	for _, s in { -1, 1 } do
-		local n = if s < 0 then "WingL" else "WingR"
-		self:box(v(span, 0.2, span * 0.6), cf(s * (x + span / 2), y, z) * ang(0, 0, s * 18), color, material, n)
-		self:box(v(span * 0.6, 0.18, span * 0.4), cf(s * (x + span * 1.15), y + span * 0.32, z + span * 0.12) * ang(0, s * -20, s * 30), tip or color, material, n)
+		limbs(self, if s < 0 then "WingL" else "WingR", v(s * x, y, z), function()
+			local root = cf(s * x, y, z) * ang(0, 0, s * 24)
+			self:ball(v(total * 0.72, span * 0.2, span * 0.24), root * cf(s * total * 0.32, 0.05, -span * 0.08), shade(color, 0.12), material)
+			for i = 0, 3 do
+				local len = total * (1 - i * 0.14)
+				local at = root * cf(0, -i * 0.04, i * span * 0.12) * ang(0, s * (-6 - i * 17), s * (6 - i * 5))
+				self:ball(v(len, span * 0.09, span * 0.34), at * cf(s * len * 0.52, 0, 0), if i % 2 == 0 then color else shade(color, -0.12), material)
+				self:ball(v(len * 0.4, span * 0.1, span * 0.25), at * cf(s * len * 0.86, 0.02, 0), tip or shade(color, 0.28), if tip then NEON else material)
+			end
+		end)
 	end
 end
 
@@ -180,19 +277,29 @@ function D.MiniSlime(b)
 end
 
 function D.TinyBug(b)
-	local shell, dark = rgb(240, 70, 60), rgb(45, 35, 50)
-	b:ball(v(2.4, 1.8, 2.8), v(0, 1.2, 0.3), shell)
-	b:box(v(0.12, 1.75, 2.6), v(0, 1.25, 0.35), dark)
-	b:head(0, 1, -0.8)
-	b:ball(v(1.5, 1.3, 1.2), v(0, 1, -1.3), dark)
-	b:eyes(1.3, -1.8, 0.35, 0.4)
-	b:body()
+	local shell, dark = rgb(240, 62, 54), rgb(48, 38, 56)
+	b:ball(v(2.3, 1.4, 2.7), v(0, 1.05, 0.35), dark)
 	for _, s in { -1, 1 } do
-		b:ball(v(0.6, 0.6, 0.6), v(s * 0.75, 1.75, 0.6), dark)
-		b:cyl(0.12, 1, cf(s * 0.4, 2, -1.6) * ang(-30, 0, s * -20), dark, nil, "Tail")
-		b:box(v(1.1, 0.2, 0.2), v(s * 1.3, 0.35, -0.5), dark, nil, "Leg1")
-		b:box(v(1.1, 0.2, 0.2), v(s * 1.3, 0.35, 0.9), dark, nil, "Leg2")
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 0.2, 1.9, -0.7), function()
+			b:ball(v(1.4, 1.8, 2.8), cf(s * 0.6, 1.3, 0.45) * ang(0, s * -7, s * 8), shell)
+			for _, q in { { 0.85, 2, 0 }, { 0.75, 1.95, 1.1 }, { 1.18, 1.4, 0.6 } } do
+				b:ball(v(0.55, 0.4, 0.55), cf(s * q[1], q[2], q[3]) * ang(0, 0, s * -38), dark)
+			end
+		end)
+		for k = -1, 1 do
+			b:insect(if (k + s) % 2 == 0 then "Leg1" else "Leg2", v(s * 0.8, 0.8, k * 0.8 + 0.3), v(s * 1.9, 0.08, k * 1.15 + 0.3), 0.3, 0.26, dark)
+		end
 	end
+	b:head(0, 1, -0.8)
+	b:ball(v(1.8, 1.6, 1.4), v(0, 1.2, -1.3), dark)
+	b:eyes(1.4, -1.9, 0.42, 0.58)
+	b:mouth(0.88, -1.92, 0.42)
+	for _, s in { -1, 1 } do
+		b:ball(v(0.36, 0.22, 0.14), v(s * 0.68, 1.02, -1.78), rgb(255, 130, 140))
+		b:bone(v(s * 0.35, 1.8, -1.3), v(s * 0.75, 2.6, -1.6), 0.14, dark)
+		b:ball(v(0.34, 0.34, 0.34), v(s * 0.78, 2.68, -1.63), shell)
+	end
+	b:body()
 end
 
 function D.Eyeball(b)
@@ -233,15 +340,19 @@ end
 
 ---------------------------------------------------------------- UNCOMMON
 function D.JellyFloater(b)
-	local c = rgb(255, 130, 200)
-	b:ball(v(3.2, 2.4, 3.2), v(0, 3.6, 0), c, nil, nil, 0.2)
-	b:ball(v(1.5, 1.2, 1.5), v(0, 3.7, 0), rgb(255, 220, 120), NEON)
-	b:cyl(3, 0.35, v(0, 3, 0), rgb(255, 175, 220))
-	b:eyes(3.4, -1.5, 0.5, 0.5)
-	for i = 1, 5 do
-		local a = i / 5 * math.pi * 2
-		b:cyl(0.28, 1.9, v(math.cos(a) * 0.95, 1.9, math.sin(a) * 0.95), rgb(255, 160, 215), nil, "Tail")
+	local c, l = rgb(255, 122, 196), rgb(255, 184, 226)
+	b:ball(v(3.5, 2.8, 3.5), v(0, 3.7, 0), c, nil, nil, 0.12)
+	b:ball(v(1.6, 1.2, 1.6), v(0, 4, 0), rgb(255, 222, 120), NEON)
+	for i = 0, 9 do
+		b:ball(v(1.1, 0.75, 0.75), cf(0, 3.05, 0) * ang(0, i * 36, 0) * cf(0, 0, -1.4), if i % 2 == 0 then l else c)
 	end
+	b:eyes(3.75, -1.62, 0.6, 0.72)
+	b:mouth(3.25, -1.68, 0.46)
+	for _, s in { -1, 1 } do
+		b:ball(v(0.42, 0.26, 0.2), v(s * 1.02, 3.35, -1.42), rgb(255, 90, 140))
+		b:ball(v(0.42, 0.36, 0.42), v(s * 0.9, 4.75, -0.6), WHITE)
+	end
+	b:tentacles(6, 0.75, 3, 2.7, 0.36, l, c, rgb(255, 222, 120))
 end
 
 function D.Shroomie(b)
@@ -296,16 +407,29 @@ function D.TubeTimmy(b)
 end
 
 function D.SnailBot(b)
-	local m = rgb(150, 165, 190)
-	b:box(v(1.4, 0.8, 4), v(0, 0.4, 0), m, METAL)
-	b:add("cyl", v(2.8, 1.3, 2.8), cf(0, 1.9, 0.5) * ang(0, 0, 90), rgb(255, 140, 50))
-	b:add("cyl", v(1.9, 1.45, 1.9), cf(0, 1.9, 0.5) * ang(0, 0, 90), rgb(70, 80, 105))
-	b:add("cyl", v(0.9, 1.6, 0.9), cf(0, 1.9, 0.5) * ang(0, 0, 90), rgb(80, 230, 255), NEON)
-	b:box(v(1.3, 1, 1), v(0, 1.1, -1.7), m, METAL)
-	for _, s in { -1, 1 } do
-		b:cyl(0.15, 1, v(s * 0.4, 2.1, -1.8), rgb(70, 80, 105), nil, "Tail")
-		b:ball(v(0.55, 0.55, 0.55), v(s * 0.4, 2.7, -1.8), rgb(80, 230, 255), NEON, "Tail")
+	local m, dk, n, o = rgb(168, 182, 208), rgb(72, 82, 110), rgb(80, 230, 255), rgb(255, 140, 50)
+	b:ball(v(1.9, 1, 4.6), v(0, 0.48, 0), m)
+	b:ball(v(1.95, 0.4, 4.7), v(0, 0.3, 0), dk)
+	b:bone(v(0, 0.7, -1.3), v(0, 1.9, -1.9), 1.15, m)
+	b:add("cyl", v(3.2, 1.2, 3.2), cf(0, 2, 0.6) * ang(0, 0, 90), o)
+	b:add("cyl", v(2.8, 1.5, 2.8), cf(0, 2, 0.6) * ang(0, 0, 90), shade(o, 0.15))
+	b:add("cyl", v(2.1, 1.62, 2.1), cf(0, 2, 0.6) * ang(0, 0, 90), dk)
+	b:add("cyl", v(1.5, 1.7, 1.5), cf(0, 2, 0.6) * ang(0, 0, 90), n, NEON)
+	b:add("cyl", v(1.1, 1.78, 1.1), cf(0, 2, 0.6) * ang(0, 0, 90), dk)
+	for i = 0, 5 do
+		b:box(v(1.3, 0.45, 0.5), cf(0, 2, 0.6) * ang(i * 60, 0, 0) * cf(0, 1.65, 0), dk)
 	end
+	b:head(0, 1.6, -1.6)
+	b:ball(v(1.7, 1.4, 1.5), v(0, 2, -2.1), m)
+	b:ball(v(1.35, 0.7, 0.5), v(0, 1.95, -2.65), dk)
+	b:ball(v(0.8, 0.24, 0.2), v(0, 1.88, -2.88), n, NEON)
+	for _, s in { -1, 1 } do
+		b:bone(v(s * 0.4, 2.5, -2), v(s * 0.65, 3.35, -2.2), 0.2, dk)
+		b:ball(v(0.8, 0.8, 0.8), v(s * 0.68, 3.5, -2.2), m)
+		b:ball(v(0.55, 0.6, 0.35), v(s * 0.68, 3.52, -2.52), n, NEON, "HeadEye")
+		b:ball(v(0.22, 0.36, 0.2), v(s * 0.66, 3.52, -2.65), BLACK, nil, "HeadEye")
+	end
+	b:body()
 end
 
 ---------------------------------------------------------------- RARE
@@ -318,7 +442,13 @@ local function cat(b, c, inner, eye, tailTip)
 		b:spike(0.4, 0.6, cf(s * 0.7, 3.55, -1.6) * ang(0, 0, s * -12), inner)
 	end
 	b:eyes(3, -2.25, 0.48, 0.55, eye)
+	b:ball(v(1, 0.65, 0.7), v(0, 2.55, -2.2), shade(c, 0.14))
+	b:ball(v(0.26, 0.2, 0.2), v(0, 2.72, -2.55), inner)
+	for _, s in { -1, 1 } do
+		b:spike(0.6, 0.7, cf(s * 0.9, 2.7, -1.4) * ang(0, 0, s * -115), c)
+	end
 	b:body()
+	b:ball(v(1.5, 1.6, 1.3), v(0, 2, -0.8), shade(c, 0.1))
 	b:legs(0.6, 1, 0.55, 1.2, c)
 	b:cyl(0.45, 1.8, cf(0, 2.7, 2.2) * ang(25, 0, 0), c, nil, "Tail")
 	b:ball(v(0.75, 0.9, 0.75), v(0, 3.7, 2.65), tailTip, NEON, "Tail")
@@ -329,33 +459,60 @@ function D.ShadowCat(b)
 end
 
 function D.ElectricFrog(b)
-	local c, y = rgb(60, 190, 120), rgb(255, 235, 60)
-	b:ball(v(3.2, 2, 3), v(0, 1.4, 0), c)
-	b:ball(v(2.6, 1.2, 1.4), v(0, 1.1, -1), rgb(225, 250, 190))
+	local c, l, y = rgb(56, 190, 122), rgb(226, 250, 192), rgb(255, 235, 60)
+	b:ball(v(3.3, 2.2, 3.3), v(0, 1.5, 0.1), c)
+	b:ball(v(2.7, 1.5, 1.8), v(0, 1.15, -0.8), l)
 	for _, s in { -1, 1 } do
-		b:ball(v(1.1, 1.1, 1.1), v(s * 0.85, 2.4, -0.7), c)
-		b:ball(v(0.8, 0.8, 0.5), v(s * 0.85, 2.5, -1.1), y, NEON, "Eye")
-		b:ball(v(0.35, 0.5, 0.3), v(s * 0.85, 2.5, -1.3), BLACK, nil, "Eye")
-		b:ball(v(1.1, 1.2, 1.9), v(s * 1.6, 0.7, 0.7), c, nil, if s < 0 then "Leg1" else "Leg2")
+		b:ball(v(1.25, 1.25, 1.25), v(s * 0.88, 2.55, -0.75), c)
+		b:ball(v(0.95, 0.95, 0.5), v(s * 0.88, 2.65, -1.18), y, NEON, "Eye")
+		b:ball(v(0.62, 0.3, 0.3), v(s * 0.86, 2.65, -1.38), BLACK, nil, "Eye")
+		b:ball(v(0.2, 0.2, 0.14), v(s * 0.86 - 0.18, 2.86, -1.42), WHITE, nil, "Eye")
+		b:ball(v(0.5, 0.32, 0.2), v(s * 1.05, 1.75, -1.42), rgb(255, 150, 130))
+		b:ball(v(0.12, 0.1, 0.1), v(s * 0.2, 2.05, -1.55), rgb(30, 90, 60))
+		limbs(b, if s < 0 then "Leg1" else "Leg2", v(s * 1.4, 1.2, 0.8), function()
+			b:ball(v(1.2, 1.5, 2.3), v(s * 1.6, 0.9, 0.8), shade(c, -0.12))
+			for i = -1, 1 do
+				b:bone(v(s * 1.7, 0.14, 0.2), v(s * 1.8 + i * 0.4, 0.12, -0.55), 0.26, y)
+			end
+		end)
+		limbs(b, if s < 0 then "Leg2" else "Leg1", v(s * 1.15, 1.2, -0.7), function()
+			b:bone(v(s * 1.1, 1.2, -0.7), v(s * 1.3, 0.2, -1.2), 0.55, c)
+			for i = -1, 1 do
+				b:bone(v(s * 1.3, 0.14, -1.2), v(s * 1.35 + i * 0.3, 0.12, -1.75), 0.24, y)
+			end
+		end)
 		-- молния на спине
-		b:box(v(0.3, 0.2, 1), cf(s * 0.35, 2.4, 0.5) * ang(-20, s * 35, 0), y, NEON)
+		b:box(v(0.32, 0.24, 0.9), cf(s * 0.5, 2.5, 0.35) * ang(-14, s * 32, s * -14), y, NEON)
+		b:box(v(0.32, 0.24, 0.9), cf(s * 0.5, 2.36, 0.95) * ang(-26, s * -32, s * -14), y, NEON)
 	end
-	b:box(v(1.8, 0.14, 0.2), v(0, 1.35, -1.65), BLACK)
+	b:ball(v(2, 0.16, 0.5), v(0, 1.5, -1.5), rgb(40, 60, 50))
 	b:orbit(3, 2.3, 2, 0.3, y, NEON, true)
 end
 
 function D.CrystalBeast(b)
-	local rock, cr = rgb(95, 90, 130), rgb(90, 235, 255)
-	b:box(v(2.8, 2, 3.4), v(0, 2, 0), rock)
-	b:head(0, 2.3, -1.5)
-	b:box(v(2, 1.6, 1.5), v(0, 2.7, -2.1), rgb(115, 110, 155))
-	b:eyes(2.9, -2.9, 0.5, 0.5, cr)
+	local rock, r2, cr = rgb(98, 92, 140), rgb(126, 120, 172), rgb(90, 235, 255)
+	b:ball(v(3, 2.7, 3.8), v(0, 2.3, 0.2), rock)
+	b:ball(v(3.1, 2.7, 2.2), v(0, 2.6, -0.8), r2)
+	b:ball(v(2, 1.3, 3), v(0, 1.5, 0.1), shade(r2, 0.2))
+	b:legs(1, 1.25, 0.95, 1.7, rock)
+	b:head(0, 2.8, -1.4)
+	b:ball(v(2.3, 2, 2), v(0, 3.2, -2.1), r2)
+	b:ball(v(1.5, 0.9, 1), v(0, 2.8, -2.95), shade(r2, 0.2))
+	b:ball(v(0.5, 0.3, 0.3), v(0, 3.05, -3.4), rgb(50, 44, 80))
+	b:eyes(3.5, -2.95, 0.55, 0.52, cr)
+	for _, s in { -1, 1 } do
+		b:gem(0.6, 1.2, cf(s * 0.8, 3.9, -1.9) * ang(10, 45, s * -30), cr, NEON)
+		b:spike(0.28, 0.5, cf(s * 0.45, 2.55, -3.2) * ang(10, 0, 0), WHITE)
+	end
+	b:gem(0.6, 1.2, cf(0, 4.05, -2.2) * ang(-12, 45, 0), rgb(200, 140, 255), NEON)
 	b:body()
-	b:legs(0.95, 1.2, 0.95, 1.2, rock)
-	b:spike(1.1, 2.4, cf(0, 2.8, 0) * ang(5, 45, 0), cr, NEON)
-	b:spike(0.9, 1.8, cf(-0.8, 2.7, 0.7) * ang(10, 20, 22), rgb(150, 160, 255), NEON)
-	b:spike(0.9, 1.8, cf(0.8, 2.7, 0.7) * ang(10, -20, -22), rgb(200, 140, 255), NEON)
-	b:spike(0.6, 1, cf(0, 3.4, -2) * ang(-15, 45, 0), cr, NEON)
+	for i, q in { { 0, 3.5, 0, 1.2, 2.6, 4, 0 }, { -0.9, 3.2, 0.5, 0.95, 2, 12, 26 }, { 0.9, 3.2, 0.5, 0.95, 2, 12, -26 }, { 0, 3.3, 1.2, 0.95, 1.8, 32, 0 }, { -0.6, 3.4, -0.6, 0.7, 1.4, -10, 18 }, { 0.6, 3.4, -0.6, 0.7, 1.4, -10, -18 } } do
+		b:gem(q[4], q[5], cf(q[1], q[2], q[3]) * ang(q[6], 0, q[7]) * ang(0, 45, 0), ({ cr, rgb(150, 160, 255), rgb(200, 140, 255) })[i % 3 + 1], if i % 3 == 1 then GLASS else NEON)
+	end
+	limbs(b, "Tail", v(0, 2.5, 1.8), function()
+		b:bone(v(0, 2.4, 1.7), v(0, 2.7, 2.9), 0.9, rock)
+		b:gem(0.8, 1.5, cf(0, 2.7, 2.8) * ang(55, 45, 0), cr, NEON)
+	end)
 end
 
 function D.FrostFox(b)
@@ -368,33 +525,53 @@ function D.FrostFox(b)
 end
 
 function D.InkSquid(b)
-	local c = rgb(70, 60, 170)
-	b:ball(v(2.4, 3.4, 2.3), v(0, 4, 0), c)
-	b:spike(2.6, 1.3, cf(0, 5, 0), rgb(95, 85, 215))
-	b:eyes(3.4, -1, 0.7, 0.9)
-	for i = 1, 6 do
-		local a = i / 6 * math.pi * 2
-		b:cyl(0.42, 2.1, cf(math.cos(a) * 0.95, 1.7, math.sin(a) * 0.95) * ang(math.sin(a) * -14, 0, math.cos(a) * 14), rgb(95, 85, 215), nil, "Tail")
+	local c, c2 = rgb(78, 66, 186), rgb(118, 104, 236)
+	b:ball(v(2.6, 3.8, 2.5), v(0, 4.3, 0), c)
+	b:ball(v(2.4, 2, 2.3), v(0, 3.4, 0), shade(c, 0.12))
+	for _, s in { -1, 1 } do
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 0.6, 5.3, 0), function()
+			b:ball(v(1.9, 1.7, 0.35), cf(s * 1, 5.4, 0.1) * ang(0, 0, s * -28), c2)
+		end)
+		b:ball(v(0.45, 0.3, 0.2), v(s * 0.85, 2.95, -1), rgb(255, 130, 190))
 	end
+	b:spike(1.2, 1.3, cf(0, 5.8, 0), c2)
+	for i, q in { { -0.5, 5.2, 0.45 }, { 0.4, 5.6, 0.3 }, { 0.15, 4.8, 0.36 } } do
+		b:ball(v(q[3], q[3], 0.2), v(q[1], q[2], -1.12 + i * 0.06), rgb(150, 235, 255), NEON)
+	end
+	b:eyes(3.6, -1.08, 0.62, 0.85)
+	b:mouth(2.85, -1.08, 0.45)
+	b:tentacles(8, 0.72, 2.6, 2.4, 0.55, c, c2)
 	b:orbit(3, 2.2, 3, 0.45, rgb(30, 25, 70), Enum.Material.SmoothPlastic)
 end
 
 function D.MagnetCrab(b)
-	local c = rgb(235, 75, 65)
-	b:ball(v(3.8, 1.8, 2.6), v(0, 1.6, 0), c)
+	local c, dk, tip = rgb(238, 72, 62), rgb(58, 62, 84), rgb(228, 234, 246)
+	b:ball(v(4, 2.1, 2.9), v(0, 1.7, 0.1), c)
+	b:ball(v(3.3, 1.2, 2.3), v(0, 1.25, -0.2), rgb(255, 196, 160))
+	b:mouth(1.4, -1.32, 0.7)
+	for i, q in { { -1, 2.5 }, { 0, 2.7 }, { 1, 2.5 } } do
+		b:ball(v(0.6, 0.3, 0.6), v(q[1], q[2], 0.5 + (i % 2) * 0.2), shade(c, -0.25))
+	end
 	for _, s in { -1, 1 } do
-		b:cyl(0.2, 0.8, v(s * 0.6, 2.6, -0.6), c)
-		b:ball(v(0.6, 0.6, 0.6), v(s * 0.6, 3.1, -0.6), WHITE, nil, "Eye")
-		b:ball(v(0.3, 0.35, 0.25), v(s * 0.6, 3.1, -0.85), BLACK, nil, "Eye")
-		-- клешни-магниты
-		local n = if s < 0 then "WingL" else "WingR"
-		b:box(v(1.5, 0.5, 0.6), v(s * 2.4, 1.9, -1.3), rgb(60, 65, 85), METAL, n)
-		for _, k in { -1, 1 } do
-			b:box(v(0.45, 0.5, 1), v(s * 2.4 + k * 0.52, 1.9, -2), c, nil, n)
-			b:box(v(0.45, 0.52, 0.5), v(s * 2.4 + k * 0.52, 1.9, -2.7), rgb(225, 230, 240), METAL, n)
+		b:bone(v(s * 0.55, 2.4, -0.7), v(s * 0.65, 3.2, -0.9), 0.26, c)
+		b:ball(v(0.82, 0.9, 0.7), v(s * 0.66, 3.35, -0.95), WHITE, nil, "Eye")
+		b:ball(v(0.46, 0.56, 0.3), v(s * 0.62, 3.33, -1.22), BLACK, nil, "Eye")
+		b:ball(v(0.16, 0.18, 0.12), v(s * 0.62 - 0.1, 3.47, -1.37), WHITE, nil, "Eye")
+		-- клешни — подковы магнита
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 1.6, 1.8, -0.8), function()
+			b:bone(v(s * 1.6, 1.8, -0.7), v(s * 2.6, 2.1, -1.4), 0.6, dk, METAL)
+			for i = 0, 6 do
+				local a = math.rad(i * 30)
+				b:ball(v(0.75, 0.75, 0.85), v(s * 2.7 + math.cos(a) * 0.72, 2.2, -2 + math.sin(a) * 0.72), c)
+			end
+			for _, k in { -1, 1 } do
+				b:cyl(0.68, 0.7, cf(s * 2.7 + k * 0.72, 2.2, -2.3) * ang(90, 0, 0), c)
+				b:cyl(0.72, 0.55, cf(s * 2.7 + k * 0.72, 2.2, -2.85) * ang(90, 0, 0), tip, METAL)
+			end
+		end)
+		for k = 0, 2 do
+			b:insect(if (k + s) % 2 == 0 then "Leg1" else "Leg2", v(s * 1.5, 1.4, k * 0.65 - 0.2), v(s * (2.6 - k * 0.1), 0.08, k * 0.95 - 0.1), 0.35, 0.34, c)
 		end
-		b:box(v(1.2, 0.25, 0.25), cf(s * 1.9, 0.6, 0.1) * ang(0, 0, s * -35), c, nil, "Leg1")
-		b:box(v(1.2, 0.25, 0.25), cf(s * 1.8, 0.6, 0.8) * ang(0, 0, s * -35), c, nil, "Leg2")
 	end
 end
 
@@ -427,18 +604,36 @@ function D.CyberSlime(b)
 	b:box(v(0.45, 0.45, 0.45), v(0.4, 3.7, 0.2), rgb(255, 50, 200), NEON, "Tail")
 end
 
+local function golem(b, rock, light, glow, spikes, eye)
+	b:ball(v(3.4, 3.3, 3.1), v(0, 3.1, 0), glow, NEON)
+	for _, q in {
+		{ 0.6, 4.4, 0.4, 2.3, 1.2, 2.3, 10, 20, 12 }, { -0.8, 4.3, 0.5, 1.7, 1.1, 1.9, -4, 35, -16 }, { -1.3, 3.2, 0.5, 1.2, 1.9, 2, 0, 24, 8 }, { 1.4, 3, 0.5, 1.1, 1.8, 2, 0, -20, -8 },
+		{ 0.6, 1.8, -0.7, 1.7, 0.95, 1.6, 0, 12, -8 }, { -0.8, 1.8, -0.5, 1.4, 1, 1.7, 0, -14, 10 }, { 0, 3.1, 1.3, 2, 2, 1, 6, 0, 45 },
+	} do
+		b:box(v(q[4], q[5], q[6]), cf(q[1], q[2], q[3]) * ang(q[7], q[8], q[9]), rock)
+	end
+	b:eyes(3.45, -1.5, 0.6, 0.66, eye)
+	b:box(v(1.1, 0.24, 0.2), v(0, 2.72, -1.55), shade(rock, -0.5))
+	for _, s in { -1, 1 } do
+		b:box(v(0.95, 0.3, 0.4), cf(s * 0.62, 3.98, -1.5) * ang(0, 0, s * 14), rock)
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 1.7, 3.6, 0), function()
+			b:ball(v(1.2, 1.2, 1.2), v(s * 2.05, 3.4, -0.1), glow, NEON)
+			b:box(v(1.2, 1.1, 1.3), cf(s * 2.15, 3.8, -0.1) * ang(8, 20, s * 18), light)
+			b:box(v(1.25, 1.4, 1.35), cf(s * 2.4, 2.1, -0.4) * ang(0, 15, s * 8), rock)
+			b:box(v(1.3, 0.2, 1.4), cf(s * 2.35, 2.45, -0.4) * ang(0, 15, s * 8), glow, NEON)
+		end)
+		limbs(b, if s < 0 then "Leg1" else "Leg2", v(s * 0.85, 1.7, 0), function()
+			b:ball(v(1, 1, 1), v(s * 0.85, 1.3, 0.1), glow, NEON)
+			b:box(v(1.25, 1, 1.5), cf(s * 0.9, 0.52, -0.1) * ang(0, s * -8, 0), light)
+		end)
+	end
+	for i = -1, 1 do
+		b:spike(0.85, 1.9 - math.abs(i) * 0.55, cf(i * 0.85, 4.8, 0.2) * ang(8, 30, i * -22), spikes, NEON)
+	end
+end
+
 function D.LavaCreature(b)
-	local rock, l = rgb(55, 40, 45), rgb(255, 110, 20)
-	b:ball(v(3.4, 3.4, 3), v(0, 2.8, 0), l, NEON)
-	b:box(v(2.2, 1.5, 2.2), cf(0.6, 3.9, 0.3) * ang(10, 20, 12), rock)
-	b:box(v(1.6, 1.8, 1.8), cf(-1.1, 2.9, 0.6) * ang(0, 30, 10), rock)
-	b:box(v(1.9, 1.1, 1.6), cf(0.5, 1.6, -0.6) * ang(0, 15, -8), rock)
-	b:eyes(3.1, -1.5, 0.6, 0.6, rgb(255, 245, 150))
-	b:box(v(1, 1.9, 1), cf(-2.1, 1.9, -0.2) * ang(0, 0, -12), rock, nil, "WingL")
-	b:box(v(1, 1.9, 1), cf(2.1, 1.9, -0.2) * ang(0, 0, 12), rock, nil, "WingR")
-	b:box(v(1.1, 1.2, 1.2), v(-0.8, 0.6, 0), rock, nil, "Leg1")
-	b:box(v(1.1, 1.2, 1.2), v(0.8, 0.6, 0), rock, nil, "Leg2")
-	b:spike(0.9, 1.3, cf(0, 4.5, 0.2) * ang(0, 30, 8), rgb(255, 190, 40), NEON)
+	golem(b, rgb(62, 46, 52), rgb(86, 64, 68), rgb(255, 108, 20), rgb(255, 195, 45), rgb(255, 245, 150))
 end
 
 function D.StormRay(b)
@@ -478,7 +673,8 @@ function D.PlasmaBeast(b)
 	b:ball(v(1.7, 1.6, 4.4), v(0, 2.9, 0.2), p, NEON)
 	b:head(0, 3, -1.2)
 	b:ball(v(2.2, 1.9, 2.2), v(0, 3.5, -2.1), c)
-	b:box(v(1.6, 0.6, 1.2), v(0, 2.9, -3), c)
+	b:ball(v(1.5, 0.95, 1.5), v(0, 3.05, -3), c)
+	b:ball(v(0.5, 0.34, 0.3), v(0, 3.35, -3.65), p, NEON)
 	b:eyes(3.8, -3, 0.55, 0.55, rgb(120, 240, 255))
 	b:body()
 	for _, s in { -1, 1 } do
@@ -533,12 +729,23 @@ local function drake(b, c, belly, glow, wing, mat)
 	b:head(0, 3.5, -1.3)
 	b:cyl(1.1, 1.7, cf(0, 4, -1.7) * ang(-30, 0, 0), c, mat)
 	b:ball(v(1.7, 1.4, 2.2), v(0, 4.9, -2.4), c, mat)
-	b:eyes(5.2, -3, 0.5, 0.45, glow)
+	b:ball(v(1.25, 0.8, 1.3), v(0, 4.75, -3.3), c, mat)
+	b:ball(v(1.1, 0.35, 1.2), v(0, 4.35, -3.15), belly)
+	for _, s in { -1, 1 } do
+		b:ball(v(0.14, 0.12, 0.12), v(s * 0.25, 4.98, -3.86), BLACK)
+		b:ball(v(0.75, 0.25, 0.45), cf(s * 0.52, 5.52, -2.95) * ang(0, 0, s * 20), shade(c, -0.25), mat)
+	end
+	b:eyes(5.2, -3.05, 0.55, 0.42, glow)
 	for _, s in { -1, 1 } do
 		b:spike(0.45, 1.3, cf(s * 0.5, 5.4, -1.9) * ang(40, 0, s * -12), glow, NEON)
 	end
 	b:body()
 	b:legs(0.8, 1.1, 0.75, 1.9, c, mat)
+	b:ball(v(2.3, 2.5, 1.9), v(0, 3.1, -0.8), c, mat)
+	for i = 0, 2 do
+		b:ball(v(1.3, 0.7, 0.8), cf(0, 3.5 - i * 0.5, -1.55 + i * 0.12) * ang(-15 + i * 12, 0, 0), belly)
+		b:spike(0.45, 0.8, cf(0, 3.9 - i * 0.1, 0.1 + i * 0.75) * ang(35, 0, 0), glow, NEON)
+	end
 	b:wings(3.9, 0.3, 0.8, 2.6, wing, nil, glow)
 	b:cyl(0.7, 2.6, cf(0, 2.7, 3) * ang(70, 0, 0), c, mat, "Tail")
 	b:spike(0.8, 1.1, cf(0, 3.1, 4.1) * ang(65, 0, 0), glow, NEON, "Tail")
@@ -659,17 +866,22 @@ function D.CrystalShadow(b)
 end
 
 function D.GlacierKraken(b)
-	local c, i2 = rgb(90, 160, 225), rgb(205, 245, 255)
-	b:ball(v(3.2, 3.6, 3), v(0, 4.3, 0), c)
-	b:ball(v(3.3, 1.6, 3.1), v(0, 5.4, 0), i2)
-	for i = -1, 1 do
-		b:spike(0.8, 1.7 - math.abs(i) * 0.5, cf(i * 0.9, 5.9, 0) * ang(0, 0, i * -20), i2, GLASS)
+	local c, i2 = rgb(84, 158, 230), rgb(205, 245, 255)
+	b:ball(v(3.6, 3.9, 3.4), v(0, 4.5, 0), c)
+	b:ball(v(3.7, 1.5, 3.5), v(0, 5.75, 0), i2)
+	for i = 0, 6 do
+		local a = i / 7 * math.pi * 2
+		b:spike(0.42, 0.7, cf(math.cos(a) * 1.55, 5.45, math.sin(a) * 1.5) * ang(180, 0, 0), i2)
 	end
-	b:eyes(4.1, -1.4, 0.75, 0.75, rgb(255, 255, 255))
-	for k = 1, 7 do
-		local a = k / 7 * math.pi * 2
-		b:cyl(0.6, 2.4, cf(math.cos(a) * 1.4, 1.6, math.sin(a) * 1.4) * ang(math.sin(a) * -22, 0, math.cos(a) * 22), if k % 2 == 0 then c else i2, nil, "Tail")
+	for i = 0, 4 do
+		b:gem(0.8, 1.9 - math.abs(i - 2) * 0.35, cf((i - 2) * 0.62, 6.2 - math.abs(i - 2) * 0.16, 0) * ang(0, 45, 0) * ang(0, 0, (i - 2) * -13), if i % 2 == 0 then rgb(170, 235, 255) else i2, if i % 2 == 0 then GLASS else NEON)
 	end
+	b:eyes(4.5, -1.6, 0.78, 0.9, rgb(130, 240, 255))
+	b:mouth(3.4, -1.55, 0.9)
+	for _, s in { -1, 1 } do
+		b:ball(v(1.1, 0.3, 0.35), cf(s * 0.8, 5.15, -1.6) * ang(0, 0, s * 16), i2)
+	end
+	b:tentacles(8, 1.05, 3.1, 2.9, 0.85, c, i2)
 end
 
 function D.ToxicShroom(b)
@@ -704,20 +916,30 @@ function D.SlimeKing(b)
 end
 
 function D.BugByte(b)
-	local m, r = rgb(75, 85, 110), rgb(255, 80, 70)
-	b:ball(v(2.8, 2, 3.4), v(0, 1.6, 0.3), m, METAL)
-	b:box(v(0.2, 1.95, 3.1), v(0, 1.75, 0.4), r, NEON)
-	b:head(0, 1.4, -1.2)
-	b:box(v(1.5, 1.1, 1.1), v(0, 1.4, -1.8), rgb(110, 120, 150), METAL)
-	b:box(v(1.2, 0.4, 0.15), v(0, 1.5, -2.38), rgb(80, 255, 130), NEON, "HeadEye")
-	b:body()
+	local m, m2, r, g = rgb(84, 96, 126), rgb(122, 134, 168), rgb(255, 80, 70), rgb(80, 255, 130)
+	b:ball(v(2.6, 1.7, 3.4), v(0, 1.5, 0.3), shade(m, -0.3))
 	for _, s in { -1, 1 } do
-		b:box(v(0.8, 0.12, 0.8), v(s * 0.85, 2.4, 0.4), rgb(80, 255, 130), NEON)
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 0.2, 2.2, -0.8), function()
+			b:ball(v(1.6, 2, 3.4), cf(s * 0.72, 1.75, 0.5) * ang(0, s * -7, s * 8), m, METAL)
+			for i = 0, 2 do
+				b:ball(v(0.42, 0.2, 0.42), cf(s * (0.75 + i % 2 * 0.3), 2.68 - i % 2 * 0.12, -0.2 + i * 0.7) * ang(0, 0, s * -20), g, NEON)
+			end
+		end)
 		for k = -1, 1 do
-			b:box(v(1.4, 0.22, 0.22), cf(s * 1.7, 0.65, k * 1.1 + 0.2) * ang(0, 0, s * -30), r, nil, if k == 0 then "Leg1" else "Leg2")
+			b:insect(if (k + s) % 2 == 0 then "Leg1" else "Leg2", v(s * 1, 1.2, k * 0.9 + 0.2), v(s * 2.4, 0.08, k * 1.35 + 0.2), 0.4, 0.3, m2, r, METAL)
 		end
-		b:cyl(0.12, 1.2, cf(s * 0.5, 2.4, -2) * ang(-25, 0, s * -20), r, NEON, "Tail")
 	end
+	b:ball(v(0.3, 0.3, 3.2), v(0, 2.6, 0.5), r, NEON)
+	b:head(0, 1.5, -1.2)
+	b:ball(v(2, 1.7, 1.6), v(0, 1.7, -1.8), m2, METAL)
+	b:ball(v(1.6, 0.95, 0.7), v(0, 1.75, -2.35), BLACK)
+	for _, s in { -1, 1 } do
+		b:box(v(0.4, 0.46, 0.14), v(s * 0.38, 1.8, -2.7), g, NEON, "HeadEye")
+		b:bone(v(s * 0.45, 2.4, -1.9), v(s * 0.95, 3.3, -2.3), 0.15, r, NEON)
+		b:ball(v(0.36, 0.36, 0.36), v(s * 0.98, 3.4, -2.33), r, NEON)
+		b:spike(0.28, 0.55, cf(s * 0.45, 1.1, -2.3) * ang(-110, s * -14, 0), r, NEON)
+	end
+	b:body()
 end
 
 function D.NightWatcher(b)
@@ -732,39 +954,36 @@ function D.NightWatcher(b)
 end
 
 function D.MechaCrab(b)
-	local g, dk = rgb(215, 165, 60), rgb(60, 65, 90)
-	b:box(v(4.2, 1.6, 3), v(0, 2.2, 0), dk, METAL)
-	b:add("cyl", v(2.4, 0.5, 2.4), v(0, 3.2, 0.2), g, METAL)
-	b:add("cyl", v(1.5, 0.7, 1.5), v(0, 3.3, 0.2), rgb(120, 255, 220), NEON)
-	b:box(v(2.4, 0.5, 0.2), v(0, 2.4, -1.55), rgb(255, 80, 60), NEON, "Eye")
+	local g, dk, m, red = rgb(228, 172, 62), rgb(66, 72, 100), rgb(110, 118, 150), rgb(255, 80, 60)
+	b:ball(v(4.8, 2.1, 3.5), v(0, 2.2, 0), dk, METAL)
+	b:box(v(4.1, 0.8, 2.9), v(0, 2.2, 0), m, METAL)
+	b:add("cyl", v(2.7, 0.5, 2.7), v(0, 3.2, 0.2), g, METAL)
+	b:add("cyl", v(2, 0.7, 2), v(0, 3.3, 0.2), dk, METAL)
+	b:ball(v(1.6, 1.3, 1.6), v(0, 3.6, 0.2), rgb(120, 255, 220), NEON)
+	b:box(v(2.6, 0.75, 0.3), v(0, 2.5, -1.6), BLACK)
 	for _, s in { -1, 1 } do
-		local n = if s < 0 then "WingL" else "WingR"
-		b:box(v(1.6, 0.9, 0.9), v(s * 2.8, 2.6, -1.2), g, METAL, n)
-		b:box(v(0.5, 1, 1.9), v(s * 3.3, 2.6, -2.5), dk, METAL, n)
-		b:box(v(0.5, 1, 1.9), v(s * 2.3, 2.6, -2.5), dk, METAL, n)
-		b:box(v(0.4, 0.4, 0.5), v(s * 2.8, 2.6, -1.9), rgb(255, 80, 60), NEON, n)
-		for k = -1, 1 do
-			b:box(v(1.6, 0.4, 0.4), cf(s * 2.5, 1.2, k * 1 + 0.3) * ang(0, 0, s * -42), g, METAL, if k == 0 then "Leg1" else "Leg2")
+		b:box(v(0.8, 0.4, 0.16), cf(s * 0.65, 2.5, -1.78) * ang(0, 0, s * 10), red, NEON, "Eye")
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 2, 2.4, -0.6), function()
+			b:ball(v(1.1, 1.1, 1.1), v(s * 2.2, 2.4, -0.7), dk, METAL)
+			b:bone(v(s * 2.2, 2.4, -0.7), v(s * 3.1, 2.8, -1.4), 0.8, g, METAL)
+			b:ball(v(1.7, 1.5, 1.7), v(s * 3.2, 2.9, -1.8), g, METAL)
+			b:ball(v(0.6, 0.6, 0.5), v(s * 3.2, 2.9, -2.6), red, NEON)
+			for _, q in { -1, 1 } do
+				b:bone(v(s * 3.2 + q * 0.55, 2.9, -2.1), v(s * 3.2 + q * 0.95, 2.9, -3), 0.6, dk, METAL)
+				b:bone(v(s * 3.2 + q * 0.95, 2.9, -3), v(s * 3.2 + q * 0.3, 2.9, -3.8), 0.45, g, METAL)
+			end
+		end)
+		for k = 0, 2 do
+			b:insect(if (k + s) % 2 == 0 then "Leg1" else "Leg2", v(s * 1.8, 1.9, k * 0.8 - 0.4), v(s * 3.3, 0.1, k * 1.35 - 0.7), 0.6, 0.5, g, nil, METAL)
 		end
-		b:cyl(0.5, 1.4, cf(s * 1.2, 3.6, 1.2) * ang(20, 0, 0), dk, METAL)
+		b:cyl(0.6, 1.3, cf(s * 1.4, 3.5, 1.1) * ang(24, 0, s * -14), dk, METAL)
+		b:cyl(0.42, 0.24, cf(s * 1.54, 4.08, 1.38) * ang(24, 0, s * -14), rgb(255, 170, 60), NEON)
 	end
 end
 
 function D.MagmaPlasma(b)
-	local rock, l, p = rgb(50, 32, 60), rgb(255, 100, 30), rgb(255, 60, 220)
-	b:ball(v(3.8, 3.6, 3.6), v(0, 3.2, 0), l, NEON)
-	b:box(v(2.6, 1.6, 2.6), cf(0.5, 4.5, 0.5) * ang(12, 25, 10), rock)
-	b:box(v(1.8, 2.2, 2.2), cf(-1.4, 3.2, 0.6) * ang(0, 25, 8), rock)
-	b:box(v(2.4, 1.2, 2), cf(0.7, 1.8, -0.5) * ang(0, 10, -8), rock)
-	b:eyes(3.5, -1.8, 0.7, 0.7, rgb(150, 245, 255))
-	for i = -1, 1 do
-		b:spike(0.8, 2 - math.abs(i) * 0.5, cf(i * 1, 4.9, 0.3) * ang(10, 30, i * -22), p, NEON)
-	end
-	b:box(v(1.2, 2.2, 1.2), cf(-2.6, 2.2, -0.3) * ang(0, 0, -14), rock, nil, "WingL")
-	b:box(v(1.2, 2.2, 1.2), cf(2.6, 2.2, -0.3) * ang(0, 0, 14), rock, nil, "WingR")
-	b:box(v(1.2, 1.4, 1.4), v(-0.9, 0.7, 0), rock, nil, "Leg1")
-	b:box(v(1.2, 1.4, 1.4), v(0.9, 0.7, 0), rock, nil, "Leg2")
-	b:orbit(5, 3.2, 3.4, 0.5, p, NEON)
+	golem(b, rgb(56, 36, 68), rgb(84, 54, 100), rgb(255, 104, 34), rgb(255, 60, 220), rgb(150, 245, 255))
+	b:orbit(5, 3.2, 3.4, 0.5, rgb(255, 60, 220), NEON)
 end
 
 function D.GoldenDrake(b)
@@ -773,19 +992,28 @@ function D.GoldenDrake(b)
 end
 
 function D.CosmicHorror(b)
-	local c = rgb(28, 14, 60)
-	b:ball(v(4, 3.6, 3.8), v(0, 5, 0), c)
-	for i, e in { v(-0.9, 5.6, -1.6), v(0.8, 5.9, -1.5), v(0, 4.7, -1.9), v(-1.2, 4.4, -1.5), v(1.3, 4.6, -1.45) } do
-		local d = if i == 3 then 1.1 else 0.65
-		b:ball(v(d, d, d * 0.6), e, if i % 2 == 0 then rgb(255, 120, 230) else rgb(120, 230, 255), NEON, "Eye")
-		b:ball(v(d * 0.4, d * 0.5, d * 0.4), e + v(0, 0, -d * 0.22), BLACK, nil, "Eye")
+	local c, c2, m = rgb(34, 18, 74), rgb(84, 44, 164), rgb(214, 84, 230)
+	b:ball(v(4.4, 4, 4.1), v(0, 5.1, 0), c)
+	b:ball(v(3.5, 2.2, 3.4), v(0, 3.8, 0), c2)
+	b:ball(v(1.7, 1.75, 0.8), v(0, 5.2, -1.85), rgb(120, 230, 255), NEON, "Eye")
+	b:ball(v(0.5, 1.25, 0.5), v(0, 5.2, -2.15), BLACK, nil, "Eye")
+	b:ball(v(0.3, 0.34, 0.2), v(-0.35, 5.7, -2.2), WHITE, nil, "Eye")
+	for i, e in { v(-1.35, 6, -1.35), v(1.35, 6, -1.35), v(-1.5, 4.7, -1.35), v(1.5, 4.7, -1.35), v(0, 6.6, -1.3) } do
+		b:ball(v(0.68, 0.7, 0.45), e, if i % 2 == 0 then rgb(255, 120, 230) else rgb(255, 225, 120), NEON, "Eye")
+		b:ball(v(0.2, 0.44, 0.26), e + v(0, 0, -0.2), BLACK, nil, "Eye")
 	end
-	for i = 1, 8 do
-		local a = i / 8 * math.pi * 2
-		b:cyl(0.6, 3.2, cf(math.cos(a) * 1.6, 2.2, math.sin(a) * 1.6) * ang(math.sin(a) * -24, 0, math.cos(a) * 24), if i % 2 == 0 then rgb(70, 35, 140) else c, nil, "Tail")
+	b:ball(v(1.9, 0.6, 0.6), v(0, 3.8, -1.55), rgb(14, 6, 30))
+	for i = -2, 2 do
+		b:spike(0.26, 0.5, cf(i * 0.34, 4.02, -1.78) * ang(180, 0, 0), WHITE)
 	end
-	b:spike(0.8, 1.8, cf(-1.2, 6.3, 0) * ang(0, 0, 25), rgb(210, 80, 220), NEON)
-	b:spike(0.8, 1.8, cf(1.2, 6.3, 0) * ang(0, 0, -25), rgb(210, 80, 220), NEON)
+	for i, q in { { -1.6, 5.7, 1 }, { 1.2, 6.4, 0.9 }, { 0.3, 6.9, 0.3 }, { -1, 6.4, 0.8 }, { 1.9, 5.2, 0.6 } } do
+		b:ball(v(0.24, 0.24, 0.24), v(q[1], q[2], q[3]), if i % 2 == 0 then WHITE else rgb(255, 230, 130), NEON)
+	end
+	b:tentacles(8, 1.2, 3.5, 3.2, 0.85, c2, c, m)
+	for _, s in { -1, 1 } do
+		b:spike(0.9, 1.4, cf(s * 1.4, 6.4, 0) * ang(0, 0, s * -36), c2)
+		b:spike(0.6, 1.4, cf(s * 2.1, 7.2, 0) * ang(0, 0, s * -8), m, NEON)
+	end
 	b:orbit(6, 3.4, 5, 0.4, rgb(255, 230, 130), NEON)
 end
 
@@ -941,22 +1169,22 @@ function D.LavaTurtle(b)
 end
 
 function D.NeonSpider(b)
-	local k, a, p = rgb(28, 26, 48), rgb(0, 255, 200), rgb(255, 60, 200)
-	b:ball(v(2.6, 2.4, 3), v(0, 2.2, 1.3), k)
-	b:spike(1, 0.9, cf(0, 3.1, 1.2) * ang(0, 0, 0), a, NEON)
-	b:box(v(1.2, 0.2, 0.3), v(0, 2.6, 2.72), p, NEON)
-	b:ball(v(1.8, 1.5, 1.8), v(0, 1.9, -0.7), k)
-	for i, e in { v(-0.35, 2.1, -1.5), v(0.35, 2.1, -1.5), v(-0.68, 2.35, -1.25), v(0.68, 2.35, -1.25) } do
-		local d = if i <= 2 then 0.5 else 0.3
-		b:ball(v(d, d, d * 0.6), e, p, NEON, "Eye")
+	local k, k2, a, p = rgb(32, 30, 56), rgb(56, 52, 96), rgb(0, 255, 200), rgb(255, 60, 200)
+	b:ball(v(3, 2.8, 3.4), v(0, 2.6, 1.6), k)
+	-- светящийся узор на брюшке
+	for i = 0, 2 do
+		b:ball(v(1.5 - i * 0.35, 0.32, 0.5), cf(0, 3.75 - i * i * 0.18, 0.9 + i * 0.8) * ang(i * 24, 0, 0), if i == 1 then p else a, NEON)
 	end
+	b:ball(v(2.1, 1.7, 2), v(0, 2, -0.6), k2)
+	b:ball(v(1.7, 1.4, 1.2), v(0, 2.05, -1.2), k)
 	for _, s in { -1, 1 } do
-		b:spike(0.22, 0.6, cf(s * 0.3, 1.5, -1.45) * ang(190, 0, 0), a, NEON)
+		b:ball(v(0.62, 0.7, 0.4), v(s * 0.36, 2.2, -1.72), p, NEON, "Eye")
+		b:ball(v(0.18, 0.2, 0.12), v(s * 0.36 - 0.1, 2.36, -1.92), WHITE, nil, "Eye")
+		b:ball(v(0.34, 0.36, 0.3), v(s * 0.72, 2.5, -1.45), p, NEON, "Eye")
+		b:ball(v(0.24, 0.26, 0.24), v(s * 0.3, 2.66, -1.5), a, NEON, "Eye")
+		b:spike(0.26, 0.6, cf(s * 0.28, 1.6, -1.6) * ang(186, 0, 0), a, NEON)
 		for i = 0, 3 do
-			local z = -1.2 + i * 0.85
-			local n = if (i + (if s < 0 then 0 else 1)) % 2 == 0 then "Leg1" else "Leg2"
-			b:box(v(2, 0.24, 0.24), cf(s * 1.6, 2.4, z) * ang(0, s * (24 - i * 16), s * 32), k, nil, n)
-			b:box(v(0.2, 2.7, 0.2), cf(s * 2.75, 1.5, z - 0.35 + i * 0.25) * ang(0, 0, s * 14), a, NEON, n)
+			b:insect(if (i + (if s < 0 then 0 else 1)) % 2 == 0 then "Leg1" else "Leg2", v(s * 0.85, 2.1, -1 + i * 0.4), v(s * 3.1, 0.08, -2.4 + i * 1.65), 1.35, 0.36, k2, a)
 		end
 	end
 end
@@ -988,87 +1216,133 @@ function D.TideSeahorse(b)
 end
 
 function D.ThornRex(b)
-	local g, d, r = rgb(70, 160, 70), rgb(45, 110, 60), rgb(230, 50, 100)
-	b:ball(v(2.4, 2.6, 3.4), v(0, 3, 0.4), g)
-	b:ball(v(1.8, 1.8, 2.4), v(0, 2.7, -0.1), rgb(200, 225, 130))
+	local g, d, r, belly = rgb(76, 172, 74), rgb(48, 120, 62), rgb(236, 52, 104), rgb(206, 230, 136)
+	b:ball(v(2.5, 2.7, 3.6), v(0, 3, 0.4), g)
+	b:ball(v(1.9, 2.1, 2.4), v(0, 2.8, -0.3), belly)
 	for _, s in { -1, 1 } do
-		local n = if s < 0 then "Leg1" else "Leg2"
-		b:ball(v(1.1, 2, 1.4), v(s * 0.95, 1.9, 0.6), d, nil, n)
-		b:box(v(0.6, 1.2, 0.6), v(s * 0.95, 0.7, 0.4), d, nil, n)
-		b:box(v(0.9, 0.35, 1.4), v(s * 0.95, 0.18, 0), d, nil, n)
-		b:box(v(0.3, 0.8, 0.3), cf(s * 0.9, 3, -1.4) * ang(-50, 0, 0), g, nil, if s < 0 then "WingL" else "WingR")
+		limbs(b, if s < 0 then "Leg1" else "Leg2", v(s * 0.95, 2.8, 0.6), function()
+			b:ball(v(1.3, 2.2, 1.9), v(s * 1.05, 2.1, 0.7), g)
+			b:bone(v(s * 1.1, 1.4, 1), v(s * 1.1, 0.4, 0.4), 0.7, d)
+			b:ball(v(1.05, 0.55, 1.7), v(s * 1.1, 0.26, 0), d)
+			for i = -1, 1 do
+				b:spike(0.26, 0.4, cf(s * 1.1 + i * 0.32, 0.2, -0.65) * ang(-100, 0, 0), rgb(255, 235, 200))
+			end
+		end)
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 0.9, 3.2, -1), function()
+			b:bone(v(s * 0.9, 3.3, -1), v(s * 1.05, 2.8, -1.6), 0.4, g)
+			b:bone(v(s * 1.05, 2.8, -1.6), v(s * 0.95, 3, -2.1), 0.3, d)
+		end)
 	end
-	b:cyl(1.1, 2, cf(0, 2.9, 2.6) * ang(80, 0, 0), g, nil, "Tail")
-	b:cyl(0.6, 1.6, cf(0, 3.2, 4) * ang(65, 0, 0), d, nil, "Tail")
-	for i = 0, 2 do
-		b:spike(0.5, 0.9, cf(0, 4.1, -0.5 + i * 0.9) * ang(20, 0, 0), rgb(255, 235, 200))
+	limbs(b, "Tail", v(0, 3, 1.8), function()
+		for i = 0, 4 do
+			b:ball(v(1, 1, 1.15) * (1.5 - i * 0.24), v(0, 2.9 + i * i * 0.06, 2 + i * 0.75), if i % 2 == 0 then g else d)
+		end
+		b:ball(v(1.5, 0.2, 1.7), cf(0, 4.05, 5.5) * ang(-30, 0, 0), g)
+	end)
+	for i = 0, 3 do
+		b:spike(0.5, 1, cf(0, 4.1 - i * 0.12, -0.6 + i * 0.75) * ang(24, 0, 0), rgb(255, 235, 200))
 	end
 	b:head(0, 4, -1)
+	b:bone(v(0, 3.6, -0.6), v(0, 5, -1.3), 1.3, g)
 	-- голова — цветок-мухоловка
-	b:ball(v(2.3, 1.2, 2.6), cf(0, 5.1, -2) * ang(-14, 0, 0), r)
-	b:ball(v(2.1, 0.8, 2.3), cf(0, 4.1, -1.9) * ang(12, 0, 0), r)
-	b:cyl(1, 1.6, cf(0, 4.2, -0.7) * ang(-35, 0, 0), g)
+	b:ball(v(2.6, 1.3, 2.9), cf(0, 5.5, -2.1) * ang(12, 0, 0), r)
+	b:ball(v(2.2, 0.7, 2.5), cf(0, 5.15, -2.2) * ang(12, 0, 0), rgb(130, 20, 60))
+	b:ball(v(2.3, 0.95, 2.5), cf(0, 4.25, -2) * ang(-10, 0, 0), r)
+	b:ball(v(1.1, 0.4, 1.9), cf(0, 4.62, -2.4) * ang(-6, 0, 0), rgb(255, 140, 170))
 	for _, s in { -1, 1 } do
-		for i = 0, 1 do
-			b:spike(0.28, 0.6, cf(s * (0.75 - i * 0.35), 4.85, -2.7 - i * 0.4) * ang(180, 0, 0), WHITE)
+		for i = 0, 2 do
+			b:spike(0.3, 0.6, cf(s * (1 - i * 0.3), 5.05, -2.5 - i * 0.42) * ang(180, 0, 0), WHITE)
+			b:spike(0.26, 0.5, cf(s * (0.95 - i * 0.28), 4.5, -2.3 - i * 0.4), WHITE)
 		end
-		b:ball(v(1.4, 0.3, 1.8), cf(s * 1.2, 4.9, -0.5) * ang(0, s * -50, s * 25), d)
+		b:ball(v(1.7, 0.25, 1), cf(s * 1.3, 5, -0.5) * ang(0, s * 30, s * 25), d)
+		b:ball(v(1.5, 0.25, 0.9), cf(s * 0.9, 5.7, -0.3) * ang(0, s * 50, s * 50), g)
+		b:ball(v(0.42, 0.24, 0.42), v(s * 0.75, 6, -1.7), rgb(255, 190, 210))
 	end
-	b:eyes(5.75, -2.4, 0.55, 0.45, rgb(255, 240, 90))
+	b:eyes(6.15, -2.75, 0.55, 0.55, rgb(255, 240, 90))
 	b:body()
 end
 
 function D.PharaohScarab(b)
-	local bl, g, t = rgb(35, 70, 170), rgb(255, 200, 60), rgb(50, 220, 200)
-	b:ball(v(3.6, 2, 4), v(0, 1.8, 0.4), bl)
+	local bl, g, t = rgb(35, 70, 176), rgb(255, 200, 60), rgb(50, 220, 200)
+	b:ball(v(3.5, 1.9, 4.2), v(0, 1.8, 0.4), shade(bl, -0.3))
 	for _, s in { -1, 1 } do
-		local n = if s < 0 then "WingL" else "WingR"
-		b:ball(v(1.9, 1.5, 3.5), cf(s * 0.95, 2.2, 0.7) * ang(0, s * -6, s * 6), rgb(50, 95, 210), METAL, n)
-		b:box(v(0.2, 0.14, 2.6), cf(s * 1, 2.95, 0.7) * ang(0, s * -6, 0), g, METAL, n)
-		for i = -1, 1 do
-			b:box(v(1.5, 0.3, 0.3), cf(s * 2.1, 0.9, i * 1.2 + 0.3) * ang(0, i * s * -15, s * -35), g, METAL, if i == 0 then "Leg1" else "Leg2")
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 0.3, 2.6, -0.8), function()
+			b:ball(v(2, 1.8, 4), cf(s * 0.95, 2.15, 0.7) * ang(0, s * -6, s * 6), rgb(50, 98, 224), METAL)
+			b:ball(v(0.2, 0.3, 3), cf(s * 1.05, 2.98, 0.75) * ang(4, s * -6, 0), g, METAL)
+			b:ball(v(0.5, 0.25, 0.5), v(s * 1.45, 2.72, 1.5), t, NEON)
+			b:ball(v(0.4, 0.25, 0.4), v(s * 1.55, 2.68, 0.4), t, NEON)
+		end)
+		for k = -1, 1 do
+			b:insect(if (k + s) % 2 == 0 then "Leg1" else "Leg2", v(s * 1.4, 1.5, k * 1.05 + 0.3), v(s * 2.9, 0.08, k * 1.6 + 0.2), 0.45, 0.42, g, nil, METAL)
 		end
 	end
-	b:ball(v(1.1, 0.5, 1.1), v(0, 2.85, -0.7), rgb(255, 70, 70), NEON)
-	b:add("cyl", v(1.4, 0.4, 1.4), v(0, 2.75, -0.7), g, METAL)
-	b:head(0, 1.8, -1.5)
-	b:ball(v(1.9, 1.7, 1.5), v(0, 2, -2), g, METAL)
-	-- головной убор фараона
+	b:ball(v(2.7, 1.6, 1.6), v(0, 2.1, -0.9), bl)
+	b:add("cyl", v(1.5, 0.35, 1.5), cf(0, 2.95, -0.7) * ang(-8, 0, 0), g, METAL)
+	b:ball(v(1.1, 0.7, 1.1), v(0, 3.1, -0.72), rgb(255, 70, 70), NEON)
+	b:head(0, 1.9, -1.5)
+	b:ball(v(2, 1.9, 1.7), v(0, 2.2, -2), g, METAL)
+	-- головной убор фараона: полосатый платок
+	b:ball(v(2.4, 1.1, 1.8), v(0, 3, -1.8), bl)
+	b:ball(v(2.3, 0.3, 1.6), v(0, 2.78, -2.05), g, METAL)
 	for _, s in { -1, 1 } do
-		b:box(v(0.5, 1.8, 0.9), cf(s * 1.05, 1.9, -1.7) * ang(0, 0, s * 12), bl)
-		b:box(v(0.54, 0.3, 0.94), cf(s * 1.05, 2.1, -1.7) * ang(0, 0, s * 12), g, METAL)
-		b:box(v(0.54, 0.3, 0.94), cf(s * 1.15, 1.5, -1.7) * ang(0, 0, s * 12), g, METAL)
+		for i = 0, 3 do
+			b:ball(v(0.8, 0.62, 1), v(s * (1.08 + i * 0.07), 2.6 - i * 0.45, -1.75), if i % 2 == 0 then bl else g, if i % 2 == 0 then nil else METAL)
+		end
 	end
-	b:box(v(2, 0.5, 1.1), v(0, 2.9, -1.8), bl)
-	b:spike(0.4, 1, cf(0, 3.1, -2.2) * ang(-10, 0, 0), t, NEON)
-	b:eyes(2.15, -2.7, 0.45, 0.45, t)
+	b:spike(0.4, 1, cf(0, 3.3, -2.5) * ang(-8, 0, 0), t, NEON)
+	b:eyes(2.35, -2.78, 0.46, 0.5, t)
+	b:mouth(1.72, -2.72, 0.5)
+	b:cyl(0.3, 0.8, v(0, 1.05, -2.5), bl)
 	b:body()
 end
 
 function D.PhantomKnight(b)
-	local a, k, g = rgb(120, 130, 165), rgb(26, 24, 44), rgb(90, 255, 190)
-	b:box(v(2.4, 2, 1.5), v(0, 4, 0), a, METAL)
-	b:box(v(1.6, 0.8, 1.55), v(0, 4.2, -0.05), rgb(150, 160, 195), METAL)
-	b:ball(v(0.7, 0.7, 0.4), v(0, 4.1, -0.8), g, NEON)
-	b:ball(v(1.8, 1.4, 1.3), v(0, 2.7, 0), k, nil, nil, 0.1)
+	local a, a2, k, g, gold = rgb(128, 140, 178), rgb(168, 180, 216), rgb(26, 24, 44), rgb(90, 255, 190), rgb(255, 200, 70)
+	b:ball(v(2.6, 2.4, 1.8), v(0, 4.1, 0), a, METAL)
+	b:ball(v(1.9, 1.7, 1), v(0, 4.3, -0.55), a2, METAL)
+	b:ball(v(0.8, 0.8, 0.4), v(0, 4.3, -1), g, NEON)
+	b:cyl(1.9, 0.4, v(0, 3, 0), gold, METAL)
+	b:ball(v(1.8, 1.4, 1.4), v(0, 2.7, 0), k)
 	-- призрачный шлейф вместо ног
-	for i = 0, 3 do
-		b:ball(v(1.5 - i * 0.32, 1, 1.1 - i * 0.2), v(math.sin(i) * 0.25, 2 - i * 0.55, 0.2 + i * 0.25), g, NEON, "Tail", 0.3 + i * 0.12)
+	for i = 0, 4 do
+		b:ball(v(1.7 - i * 0.3, 1, 1.3 - i * 0.2), v(math.sin(i) * 0.25, 2.1 - i * 0.48, 0.15 + i * 0.25), g, NEON, "Tail", 0.25 + i * 0.12)
 	end
-	b:box(v(2.6, 3.2, 0.2), cf(0, 3.3, 1) * ang(12, 0, 0), rgb(110, 40, 130), nil, "Tail")
+	limbs(b, "Tail", v(0, 5, 0.8), function()
+		for i = -1, 1 do
+			b:ball(v(1.15, 3.9, 0.3), cf(i * 0.8, 3.3 - math.abs(i) * 0.15, 1.2) * ang(12, 0, i * 7), if i == 0 then rgb(130, 48, 156) else rgb(102, 36, 124))
+		end
+	end)
 	for _, s in { -1, 1 } do
-		local n = if s < 0 then "WingL" else "WingR"
-		b:ball(v(1.3, 1, 1.3), v(s * 1.6, 4.9, 0), a, METAL, n)
-		b:box(v(0.6, 1.6, 0.6), cf(s * 1.9, 3.7, -0.3) * ang(-20, 0, 0), k, nil, n)
+		limbs(b, if s < 0 then "WingL" else "WingR", v(s * 1.5, 4.8, 0), function()
+			b:ball(v(1.5, 1.2, 1.5), v(s * 1.65, 4.95, 0), a, METAL)
+			b:ball(v(1.56, 0.35, 1.56), v(s * 1.68, 4.7, 0), gold, METAL)
+			b:gem(0.4, 0.9, cf(s * 1.9, 5.35, 0) * ang(0, 0, s * -35), a2, METAL)
+			b:bone(v(s * 1.75, 4.5, 0), v(s * 2, 3.3, -0.6), 0.7, k)
+			b:ball(v(0.95, 1.1, 0.95), v(s * 2, 3.15, -0.7), a, METAL)
+			if s > 0 then
+				b:box(v(0.42, 3.9, 0.16), cf(2, 5, -1.7) * ang(-12, 0, 0), g, NEON)
+				b:gem(0.42, 0.6, cf(2, 6.9, -2.1) * ang(-12, 90, 0), g, NEON)
+				b:box(v(1.5, 0.28, 0.42), cf(2, 3.1, -1.28) * ang(-12, 0, 0), gold, METAL)
+				b:cyl(0.26, 0.9, cf(2, 2.6, -1.18) * ang(-12, 0, 0), k)
+				b:ball(v(0.42, 0.42, 0.42), v(2, 2.15, -1.08), gold, METAL)
+			else
+				b:ball(v(1.9, 2.4, 0.4), cf(-2.2, 3.2, -1.2) * ang(0, 14, 0), a, METAL)
+				b:ball(v(1.3, 1.7, 0.3), cf(-2.25, 3.2, -1.36) * ang(0, 14, 0), rgb(130, 48, 156))
+				b:gem(0.5, 0.7, cf(-2.25, 2.95, -1.5) * ang(0, 104, 0), g, NEON)
+			end
+		end)
 	end
-	b:box(v(0.35, 4.2, 0.14), cf(2, 4.2, -1.5) * ang(-12, 0, 0), g, NEON, "WingR")
-	b:box(v(1.3, 0.25, 0.4), cf(2, 2.5, -1.1) * ang(-12, 0, 0), rgb(255, 200, 70), METAL, "WingR")
 	b:head(0, 5, 0)
-	b:box(v(1.5, 1.6, 1.5), v(0, 5.9, 0), a, METAL)
-	b:box(v(1.2, 0.35, 0.2), v(0, 6, -0.72), k)
-	b:box(v(0.35, 0.22, 0.2), v(-0.3, 6, -0.8), g, NEON, "HeadEye")
-	b:box(v(0.35, 0.22, 0.2), v(0.3, 6, -0.8), g, NEON, "HeadEye")
-	b:box(v(0.25, 1, 1.8), v(0, 6.9, 0.2), rgb(200, 50, 90))
+	b:ball(v(1.9, 2, 1.9), v(0, 6, 0), a, METAL)
+	b:ball(v(1.5, 0.55, 0.6), v(0, 6, -0.72), k)
+	b:cyl(1.75, 0.3, v(0, 5.25, 0), gold, METAL)
+	for _, s in { -1, 1 } do
+		b:ball(v(0.4, 0.3, 0.24), cf(s * 0.34, 6, -0.98) * ang(0, 0, s * 14), g, NEON, "HeadEye")
+		b:spike(0.42, 1.1, cf(s * 0.85, 6.5, 0) * ang(0, 0, s * -32), gold, METAL)
+	end
+	for i = 0, 3 do
+		b:ball(v(0.42, 1.1, 0.8), cf(0, 7.05 - i * i * 0.14, -0.35 + i * 0.5) * ang(25 + i * 22, 0, 0), rgb(214, 52, 96))
+	end
 	b:body()
 end
 
@@ -1435,45 +1709,61 @@ function D.ToxicFrog(b)
 end
 
 function D.CrystalWolf(b)
-	local w, w2, bl, c = rgb(240, 238, 250), rgb(208, 212, 240), rgb(70, 110, 220), rgb(85, 225, 255)
-	b:box(v(1.8, 1.7, 3.2), v(0, 2.8, 0.5), w)
-	b:box(v(2.2, 2.1, 1.5), v(0, 3, -0.8), w)
-	-- шерсть на груди
-	b:spike(1.3, 1.4, cf(0, 3.1, -1.5) * ang(168, 90, 0), w2)
+	local w, w2, bl, c = rgb(244, 243, 252), rgb(212, 218, 244), rgb(72, 116, 226), rgb(85, 225, 255)
+	b:ball(v(2.2, 2.1, 3.7), v(0, 2.75, 0.5), w)
+	b:ball(v(2.6, 2.5, 2.1), v(0, 3.05, -0.75), w)
+	b:ball(v(1.6, 1.1, 2.6), v(0, 2.05, 0.3), w2)
+	-- пышная грива и манишка
+	b:spike(1.2, 1.5, cf(0, 3.2, -1.35) * ang(158, 0, 0), w2)
 	for _, s in { -1, 1 } do
 		b:body()
-		b:spike(1, 1.3, cf(s * 0.75, 3.3, -1.35) * ang(168, 0, s * -14) * ang(0, 90, 0), w)
+		b:spike(1, 1.4, cf(s * 0.7, 3.4, -1.2) * ang(156, 0, s * -20), w)
+		b:spike(1, 1.4, cf(s * 1, 3.9, -0.5) * ang(120, 0, s * -58), w)
+		b:spike(0.9, 1.2, cf(s * 0.5, 4, 0.1) * ang(60, 0, s * -20), w2)
 		b:limb(if s < 0 then "CrystalL" else "CrystalR", v(s * 0.8, 3.4, 0.2))
-		b:spike(0.75, 1.9, cf(s * 0.8, 3.3, -0.1) * ang(42, 0, s * -48), c, NEON)
-		b:spike(0.6, 1.5, cf(s * 0.75, 3.4, 0.6) * ang(50, 0, s * -24), rgb(165, 240, 255), GLASS)
-		b:spike(0.5, 1.2, cf(s * 0.9, 2.9, 0.4) * ang(55, 0, s * -80), rgb(60, 170, 250), NEON)
-		for _, q in { { "F", -0.95 }, { "B", 1.6 } } do
-			b:limb("Leg" .. q[1] .. (if s < 0 then "L" else "R"), v(s * 0.65, 2.4, q[2]))
-			b:box(v(0.8, 2, 0.95), v(s * 0.68, 1.45, q[2]), if q[1] == "F" then w else w2)
-			b:box(v(0.9, 0.5, 1.2), v(s * 0.68, 0.25, q[2] - 0.12), bl)
+		b:gem(0.8, 2.3, cf(s * 0.75, 3.3, -0.1) * ang(42, 0, s * -48) * ang(0, 45, 0), c, NEON)
+		b:gem(0.62, 1.8, cf(s * 0.7, 3.4, 0.6) * ang(50, 0, s * -24) * ang(0, 45, 0), rgb(165, 240, 255), GLASS)
+		b:gem(0.55, 1.5, cf(s * 0.9, 2.9, 0.3) * ang(55, 0, s * -80) * ang(0, 45, 0), rgb(60, 170, 250), NEON)
+		for _, q in { { "F", -0.95 }, { "B", 1.55 } } do
+			local z = q[2] :: number
+			b:limb("Leg" .. q[1] .. (if s < 0 then "L" else "R"), v(s * 0.75, 2.4, z))
+			b:ball(v(1.05, 1.9, if z > 0 then 1.7 else 1.25), v(s * 0.82, 2.05, z), if z > 0 then w2 else w)
+			b:cyl(0.72, 1.3, v(s * 0.82, 1, z), w)
+			b:ball(v(1.05, 0.7, 1.35), v(s * 0.82, 0.34, z - 0.18), bl)
+			for i = -1, 1 do
+				b:ball(v(0.34, 0.36, 0.4), v(s * 0.82 + i * 0.28, 0.2, z - 0.76 + math.abs(i) * 0.08), rgb(105, 150, 245))
+			end
 		end
 	end
+	-- хвост-факел: мех, синяя полоса, кристалл
 	b:limb("Tail", v(0, 3, 2))
-	b:spike(1.3, 2.7, cf(0, 2.9, 1.9) * ang(48, 45, 0), w)
-	b:spike(1.15, 2.1, cf(0, 2.6, 2.3) * ang(62, 45, 0), bl)
-	b:spike(0.95, 2.6, cf(0, 3.6, 2.6) * ang(24, 45, 0), c, NEON)
+	b:ball(v(1.1, 1.1, 1.8), cf(0, 3.1, 2.4) * ang(-35, 0, 0), w)
+	b:ball(v(1.8, 2.5, 1.7), cf(0, 4, 3.2) * ang(28, 0, 0), w)
+	b:ball(v(1.5, 2, 1.45), cf(0, 4.8, 3.65) * ang(20, 0, 0), bl)
+	b:gem(1.1, 2.4, cf(0, 5, 3.6) * ang(14, 45, 0), c, NEON)
+	b:gem(0.7, 1.7, cf(-0.5, 4.9, 3.5) * ang(10, 45, 26), rgb(165, 240, 255), GLASS)
+	b:gem(0.7, 1.7, cf(0.5, 4.9, 3.5) * ang(10, 45, -26), rgb(165, 240, 255), GLASS)
 	b:head(0, 3.8, -0.9)
-	b:box(v(2.3, 1.7, 1.7), v(0, 4.75, -1.5), w)
-	b:box(v(1.1, 0.6, 0.9), v(0, 4.4, -2.6), w)
-	b:box(v(0.45, 0.28, 0.25), v(0, 4.72, -3), rgb(30, 32, 60))
-	b:box(v(0.5, 0.5, 0.15), cf(0, 5.35, -2.38) * ang(0, 0, 45), c, NEON)
+	b:ball(v(2.6, 2.2, 2.2), v(0, 4.8, -1.4), w)
+	b:ball(v(1.3, 0.85, 1.4), v(0, 4.45, -2.4), w)
+	b:ball(v(0.46, 0.32, 0.32), v(0, 4.72, -3.03), rgb(30, 32, 60))
+	b:gem(0.42, 0.5, cf(0, 5.35, -2.42) * FRONT, c, NEON)
+	b:gem(0.42, 0.4, cf(0, 5.35, -2.42) * ang(180, 0, 0) * FRONT, c, NEON)
 	for _, s in { -1, 1 } do
-		b:spike(1, 1.5, cf(s * 0.75, 5.4, -1.3) * ang(8, 0, s * -14) * ang(0, 90, 0), bl)
-		b:spike(0.8, 0.95, cf(s * 0.95, 4.5, -1.4) * ang(0, 0, s * -115) * ang(0, 90, 0), w2)
-		b:ball(v(0.62, 0.58, 0.2), v(s * 0.62, 4.85, -2.34), WHITE, nil, "HeadEye")
-		b:ball(v(0.36, 0.5, 0.16), v(s * 0.55, 4.85, -2.43), rgb(40, 150, 255), NEON, "HeadEye")
-		b:ball(v(0.15, 0.3, 0.12), v(s * 0.54, 4.85, -2.5), BLACK, nil, "HeadEye")
-		b:box(v(0.75, 0.16, 0.2), cf(s * 0.62, 5.25, -2.38) * ang(0, 0, s * 18), bl)
-		b:box(v(0.12, 0.24, 0.12), v(s * 0.36, 4.05, -2.92), WHITE)
+		b:spike(1.05, 1.6, cf(s * 0.8, 5.5, -1.2) * ang(6, 0, s * -16), w)
+		b:spike(0.62, 1.15, cf(s * 0.8, 5.55, -1.5) * ang(6, 0, s * -16), bl)
+		b:spike(0.8, 1.2, cf(s * 1.05, 4.65, -1.3) * ang(0, 0, s * -112), w)
+		b:spike(0.7, 1, cf(s * 0.95, 4.2, -1.4) * ang(0, 0, s * -138), w2)
+		b:ball(v(0.68, 0.66, 0.26), cf(s * 0.6, 4.95, -2.32) * ang(0, s * -16, s * 8), WHITE, nil, "HeadEye")
+		b:ball(v(0.44, 0.56, 0.2), v(s * 0.56, 4.94, -2.44), rgb(40, 150, 255), NEON, "HeadEye")
+		b:ball(v(0.22, 0.36, 0.14), v(s * 0.55, 4.94, -2.53), BLACK, nil, "HeadEye")
+		b:ball(v(0.14, 0.16, 0.08), v(s * 0.55 - 0.1, 5.08, -2.59), WHITE, nil, "HeadEye")
+		b:ball(v(0.8, 0.2, 0.25), cf(s * 0.62, 5.36, -2.3) * ang(0, 0, s * 18), bl)
+		b:spike(0.14, 0.24, cf(s * 0.34, 4.2, -2.8) * ang(180, 0, 0), WHITE)
 	end
 	b:limb("HeadJaw", v(0, 4.15, -2))
-	b:box(v(0.95, 0.22, 0.8), v(0, 4, -2.5), w2)
-	b:box(v(0.55, 0.12, 0.6), v(0, 4.12, -2.52), rgb(255, 130, 150))
+	b:ball(v(0.95, 0.4, 1.1), v(0, 4.08, -2.35), w2)
+	b:ball(v(0.55, 0.16, 0.8), v(0, 4.25, -2.42), rgb(255, 130, 150))
 	b:body()
 end
 
@@ -1528,60 +1818,78 @@ function D.CyberMonkey(b)
 	b:body()
 end
 
+-- Язык плазмы: синее тело, голубая сердцевина, белый жар
+local function plasma(b, w: number, len: number, at: CFrame)
+	b:ball(v(w, len * 0.8, w), at * cf(0, len * 0.3, 0), rgb(50, 120, 255), NEON)
+	b:ball(v(w * 0.55, len * 0.7, w * 0.55), at * cf(w * 0.14, len * 0.72, 0) * ang(0, 0, -14), rgb(50, 120, 255), NEON)
+	b:ball(v(w * 0.72, len * 0.6, w * 0.72), at * cf(0, len * 0.26, -w * 0.22), rgb(95, 235, 255), NEON)
+	b:ball(v(w * 0.34, len * 0.36, w * 0.34), at * cf(0, len * 0.2, -w * 0.46), rgb(225, 252, 255), NEON)
+end
+
 function D.PlasmaDragon(b)
-	local u, d, belly, m, c, bl = rgb(92, 46, 170), rgb(62, 28, 122), rgb(178, 168, 204), rgb(165, 85, 240), rgb(95, 238, 255), rgb(50, 125, 255)
-	b:box(v(2.3, 2.1, 3), cf(0, 2.8, 0.7) * ang(10, 0, 0), u)
-	b:box(v(2.6, 2.4, 1.7), cf(0, 3.1, -0.8) * ang(14, 0, 0), u)
-	b:box(v(1.7, 2.5, 0.5), cf(0, 2.9, -1.55) * ang(14, 0, 0), belly)
-	b:box(v(1.6, 1.5, 1.4), v(0, 4.3, -0.9), u)
-	for i = 0, 2 do
-		b:spike(0.6, 0.9 - i * 0.1, cf(0, 4.2 - i * 0.35, 0.1 + i * 0.85) * ang(35, 0, 0), d)
+	local u, d, belly, m, c, bone = rgb(104, 54, 190), rgb(66, 32, 134), rgb(190, 180, 216), rgb(176, 92, 246), rgb(95, 238, 255), rgb(238, 230, 238)
+	b:ball(v(2.9, 2.7, 4), v(0, 2.7, 0.8), u)
+	b:ball(v(3, 3, 2.5), v(0, 3.1, -0.7), u)
+	for i = 0, 3 do
+		b:ball(v(1.75 - i * 0.1, 0.95, 1), cf(0, 3.9 - i * 0.62, -1.5 + i * 0.14) * ang(-20 + i * 14, 0, 0), if i % 2 == 0 then belly else shade(belly, -0.1))
+	end
+	b:ball(v(1.7, 2, 1.8), cf(0, 4.5, -1) * ang(-18, 0, 0), u)
+	for i = 0, 3 do
+		b:spike(0.55, 1 - i * 0.12, cf(0, 4.5 - i * 0.24, -0.1 + i * 0.75) * ang(36, 0, 0), d)
 	end
 	for _, s in { -1, 1 } do
 		local L = if s < 0 then "L" else "R"
 		b:limb("LegF" .. L, v(s * 1.2, 2.9, -0.9))
-		b:box(v(1.25, 1.7, 1.4), cf(s * 1.45, 2.3, -1) * ang(0, 0, s * 8), u)
-		b:box(v(1.1, 1.3, 1.2), v(s * 1.55, 1, -1.2), u)
-		b:box(v(1.4, 0.5, 1.6), v(s * 1.55, 0.28, -1.45), d)
-		b:box(v(0.16, 0.9, 0.1), cf(s * 1.4, 1.35, -1.84) * ang(0, 0, 34), c, NEON)
-		b:box(v(0.16, 0.6, 0.1), cf(s * 1.7, 1.2, -1.84) * ang(0, 0, -40), c, NEON)
+		b:ball(v(1.5, 2.1, 1.7), v(s * 1.4, 2.3, -1), u)
+		b:ball(v(1.15, 1.6, 1.25), v(s * 1.5, 1, -1.15), u)
+		b:ball(v(1.5, 0.8, 1.9), v(s * 1.5, 0.4, -1.45), d)
+		b:ball(v(0.22, 1.1, 0.2), cf(s * 1.3, 1.6, -1.78) * ang(-10, 0, 32), c, NEON)
+		b:ball(v(0.2, 0.75, 0.2), cf(s * 1.68, 1.45, -1.76) * ang(-10, 0, -38), c, NEON)
 		for i = -1, 1 do
-			b:box(v(0.34, 0.36, 0.5), v(s * 1.55 + i * 0.46, 0.2, -2.35), rgb(235, 228, 235))
+			b:spike(0.36, 0.5, cf(s * 1.5 + i * 0.45, 0.28, -2.15) * ang(-100, 0, 0), bone)
 		end
 		b:limb("LegB" .. L, v(s * 1, 2.4, 1.7))
-		b:box(v(1.2, 1.9, 1.7), v(s * 1.25, 1.75, 1.8), u)
-		b:box(v(1.25, 0.8, 1.7), v(s * 1.3, 0.4, 1.5), d)
-		b:box(v(1.1, 0.3, 0.4), v(s * 1.3, 0.18, 0.55), rgb(235, 228, 235))
-		-- короткие перепончатые крылья
-		b:limb("Wing" .. L, v(s * 1, 4.1, 0.2))
-		b:box(v(2.3, 0.35, 0.35), cf(s * 1.95, 4.75, 0.4) * ang(0, 0, s * 35), d)
-		b:box(v(1.7, 0.3, 0.3), cf(s * 3.35, 4.7, 0.5) * ang(0, 0, s * -55), d)
-		b:box(v(1.9, 1.2, 0.14), cf(s * 2.35, 4.35, 0.45) * ang(0, 0, s * 12), m)
-		b:spike(1.1, 1.3, cf(s * 1.95, 3.95, 0.45) * ang(180, 90, 0), m)
+		b:ball(v(1.5, 2.3, 2.1), v(s * 1.25, 1.95, 1.8), u)
+		b:ball(v(1.4, 0.85, 1.9), v(s * 1.35, 0.42, 1.4), d)
+		for i = -1, 1, 2 do
+			b:spike(0.34, 0.42, cf(s * 1.35 + i * 0.32, 0.26, 0.65) * ang(-100, 0, 0), bone)
+		end
+		-- крылья: кость, пальцы, перепонка
+		b:limb("Wing" .. L, v(s * 0.9, 4.1, 0.3))
+		b:ball(v(2.7, 0.42, 0.42), cf(s * 1.95, 4.85, 0.45) * ang(0, 0, s * 36), d)
+		for i = 0, 2 do
+			local at = cf(s * 2.9, 5.5, 0.5) * ang(0, 0, s * (-28 - i * 34))
+			local len = 2.9 - i * 0.45
+			b:ball(v(len, 0.26, 0.26), at * cf(s * len / 2, 0, 0), d)
+			b:ball(v(len * 0.95, 1.15, 0.12), at * cf(s * len * 0.42, -0.5, 0.03), if i == 1 then shade(m, -0.12) else m)
+		end
 	end
 	b:limb("Tail", v(0, 2.5, 2.1))
-	b:box(v(1.3, 1.1, 1.7), cf(0, 2.3, 2.8) * ang(-8, 0, 0), u)
-	b:box(v(0.9, 0.75, 1.5), cf(0, 2.5, 4.1) * ang(-22, 0, 0), d)
-	b:spike(1.3, 2.4, cf(0, 2.7, 4.7) * ang(48, 45, 0), bl, NEON)
-	b:spike(0.85, 2, cf(0, 3, 4.8) * ang(24, 45, 0), c, NEON)
+	for i = 0, 3 do
+		local k = 1.6 - i * 0.28
+		b:ball(v(k, k, 1.5), v(0, 2.4 + i * i * 0.13, 2.9 + i * 0.78), if i % 2 == 0 then u else shade(u, -0.12))
+	end
+	plasma(b, 1.5, 2.6, cf(0, 3.5, 5.5) * ang(28, 0, 0))
 	b:head(0, 4.8, -0.9)
-	b:box(v(2.5, 1.6, 1.9), v(0, 5.7, -1.4), u)
-	b:box(v(1.8, 0.75, 1.1), v(0, 5.45, -2.8), u)
+	b:ball(v(2.7, 2.1, 2.5), v(0, 5.75, -1.5), u)
+	b:ball(v(1.9, 1.05, 1.9), v(0, 5.5, -2.75), u)
 	for _, s in { -1, 1 } do
-		b:box(v(0.95, 0.3, 0.5), cf(s * 0.72, 6.3, -2.3) * ang(0, 0, s * 22), d)
-		b:ball(v(0.75, 0.6, 0.2), cf(s * 0.72, 5.95, -2.38) * ang(0, 0, s * 14), c, NEON, "HeadEye")
-		b:ball(v(0.26, 0.4, 0.12), v(s * 0.66, 5.95, -2.48), rgb(20, 70, 130), nil, "HeadEye")
-		b:spike(0.8, 1.1, cf(s * 1.15, 5.4, -1) * ang(20, 0, s * -105) * ang(0, 90, 0), d)
-		b:box(v(0.16, 0.3, 0.16), v(s * 0.6, 4.98, -3.2), WHITE)
-		b:cyl(0.75, 0.7, cf(s * 0.85, 6.7, -1.1) * ang(12, 0, s * -18), rgb(120, 100, 215))
+		b:ball(v(0.18, 0.14, 0.14), v(s * 0.32, 5.8, -3.6), BLACK)
+		b:ball(v(1.15, 0.38, 0.7), cf(s * 0.72, 6.4, -2.3) * ang(0, 0, s * 22), d)
+		b:ball(v(0.86, 0.72, 0.26), cf(s * 0.74, 6.02, -2.5) * ang(0, s * -14, s * 14), rgb(20, 14, 40), nil, "HeadEye")
+		b:ball(v(0.7, 0.56, 0.24), cf(s * 0.74, 6, -2.57) * ang(0, s * -14, s * 14), c, NEON, "HeadEye")
+		b:ball(v(0.2, 0.44, 0.14), v(s * 0.7, 6, -2.68), rgb(12, 40, 90), nil, "HeadEye")
+		b:spike(0.8, 1.3, cf(s * 1.15, 5.7, -1) * ang(20, 0, s * -100), d)
+		b:spike(0.6, 1, cf(s * 1.05, 5.15, -1.2) * ang(20, 0, s * -122), d)
+		b:spike(0.2, 0.36, cf(s * 0.62, 5.16, -3.15) * ang(180, 0, 0), WHITE)
+		b:ball(v(0.85, 1.2, 0.85), cf(s * 0.85, 6.75, -1.1) * ang(12, 0, s * -18), rgb(128, 108, 222))
 		b:limb(if s < 0 then "HeadFlameL" else "HeadFlameR", v(s * 0.95, 7, -1))
-		b:spike(0.95, 1.9, cf(s * 0.95, 6.95, -1) * ang(18, 0, s * -14) * ang(0, 90, 0), bl, NEON)
-		b:spike(0.6, 1.4, cf(s * 0.95, 6.95, -1.15) * ang(4, 0, s * -10) * ang(0, 90, 0), c, NEON)
+		plasma(b, 0.95, 2.1, cf(s * 0.98, 7.05, -1) * ang(14, 0, s * -16))
 		b:head(0, 4.8, -0.9)
 	end
 	b:limb("HeadJaw", v(0, 5, -1.7))
-	b:box(v(1.7, 0.4, 1.9), v(0, 4.82, -2.4), belly)
-	b:box(v(1.2, 0.12, 1.5), v(0, 5.05, -2.5), rgb(240, 120, 160))
+	b:ball(v(1.7, 0.6, 2.1), v(0, 4.95, -2.45), belly)
+	b:ball(v(1.15, 0.2, 1.6), v(0, 5.2, -2.5), rgb(240, 120, 160))
 	b:body()
 end
 
@@ -1642,7 +1950,6 @@ function D.ExperimentZero(b)
 end
 
 ---------------------------------------------------------------- ТОЛЬКО ИЗ ЯИЦ
-local FRONT = CFrame.Angles(0, math.pi / 2, 0) -- шип, сужающийся при взгляде спереди
 
 -- Basic: малыши с фермы
 function D.EggyChick(b)
@@ -2139,8 +2446,8 @@ function D.NeonRaptor(b)
 	b:ball(v(1.5, 1.2, 2.4), v(0, 2.8, -0.1), rgb(75, 85, 125))
 	b:head(0, 4.2, -1)
 	b:cyl(1, 1.6, cf(0, 4.5, -1.3) * ang(-30, 0, 0), k)
-	b:box(v(1.3, 1.1, 1.5), v(0, 5.4, -1.9), k)
-	b:box(v(1, 0.6, 1.5), v(0, 5.3, -3), k)
+	b:ball(v(1.7, 1.5, 2), v(0, 5.4, -1.9), k)
+	b:ball(v(1.15, 0.8, 2.1), v(0, 5.35, -2.9), k)
 	b:box(v(0.9, 0.2, 1.4), cf(0, 4.8, -2.8) * ang(12, 0, 0), g, NEON)
 	b:box(v(1.4, 0.35, 0.7), v(0, 5.65, -2.4), p, NEON, "HeadEye")
 	for i = 0, 2 do
@@ -2317,6 +2624,12 @@ function SpecimenModels.displayName(id: string, trait: string?): string
 	return if trait then TRAIT_LABEL[trait].name .. " " .. name else name
 end
 
+-- Виды, у которых шипы — это кристаллы, лёд или техника: им нужны грани
+local FACET = {}
+for _, id in { "CrystalBeast", "CrystalShadow", "CrystalSerpent", "GlacierKraken", "NeonRaptor", "EclipseTitan", "MechaCrab", "OmegaPrototype", "PumpkinKing", "QuantumMonster" } do
+	FACET[id] = true
+end
+
 -- Высота верхней точки модели (для таблички и кнопки)
 local heights: { [string]: number } = {}
 
@@ -2338,6 +2651,8 @@ function SpecimenModels.build(id: string, trait: string?): Model
 	model.PrimaryPart = root
 
 	local b = setmetatable({ model = model, root = root, height = 0 }, Builder) :: any
+	b.facet = FACET[id]
+	b.square = id == "PixelChick" -- пиксельному цыплёнку углы к лицу
 	D[id](b)
 	b:body()
 	local h = heights[id]

@@ -143,7 +143,7 @@ test("контент: 30+ видов, модели уникальны, реце�
 		local key = table.concat(sig, "|")
 		check(not shapes[key], s.id .. " is a recolour of " .. tostring(shapes[key]))
 		shapes[key] = s.id
-		check(#model:GetChildren() >= 6 and #model:GetChildren() <= (if Poses.custom[s.id] then 80 else 45), s.id .. " parts " .. #model:GetChildren())
+		check(#model:GetChildren() >= 6 and #model:GetChildren() <= (if Poses.custom[s.id] then 125 else 95), s.id .. " parts " .. #model:GetChildren())
 		for _, t in Mutations.traitOrder do
 			Models.build(s.id, t)
 		end

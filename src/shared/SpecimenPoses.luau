@@ -201,23 +201,46 @@ local function limbPivot(name: string, c0: CFrame, neck: Vector3?): CFrame?
 	return nil
 end
 
-local function limbMotion(kind: string, t: number, stride: number, head: CFrame): CFrame
+-- Особое движение обычного вида: присел, взвился на дыбы, встряхнулся, приземлился
+local function rise(k: number): (number, number, number)
+	return hold(k, 0.02, 0.2, 0.24, 0.34), hold(k, 0.26, 0.42, 0.72, 0.9), hold(k, 0.42, 0.5, 0.66, 0.74)
+end
+
+local function plainBody(rig, t: number, s: number, k: number): CFrame
+	local c = rig.plain(t)
+	if s > 0.01 then
+		-- на ходу: подскок на каждый шаг, наклон вперёд, перевалка
+		c *= cf(0, abs(sin(t * 9)) * 0.16 * s, 0) * ang(-0.07 * s, sin(t * 9) * 0.05 * s, cos(t * 9) * 0.05 * s)
+	end
+	if k > 0 then
+		local crouch, up, shake = rise(k)
+		c = c:Lerp(ID, up) * cf(0, up * 0.75 - crouch * 0.18, up * 0.25) * ang(up * 0.32 - crouch * 0.14, sin(k * 90) * 0.07 * shake, sin(k * 110) * 0.05 * shake)
+	end
+	return c
+end
+
+-- phase сдвигает хвосты и щупальца друг относительно друга: колышутся волной, а не строем
+local function limbMotion(kind: string, t: number, s: number, head: CFrame, k: number, phase: number): CFrame
 	if kind == "Head" or kind == "HeadEye" then
 		return head
 	end
-	local leg = sin(t * (5 + stride * 4)) * (0.12 + stride * 0.5)
-	if kind == "WingL" then
-		return ang(0, 0, sin(t * 5) * 0.4)
-	elseif kind == "WingR" then
-		return ang(0, 0, -sin(t * 5) * 0.4)
-	elseif kind == "Leg1" then
-		return ang(leg, 0, 0)
-	elseif kind == "Leg2" then
-		return ang(-leg, 0, 0)
-	elseif kind == "Orbit" then
-		return ang(0, t * 1.4, 0)
+	local _, up, shake = 0, 0, 0
+	if k > 0 then
+		_, up, shake = rise(k)
 	end
-	return ang(sin(t * 2.3) * 0.1, 0, cos(t * 1.9) * 0.14)
+	if kind == "WingL" or kind == "WingR" then
+		-- мах с быстрым опусканием; в особом движении крылья и руки взлетают вверх
+		local w = t * 5 + shake * sin(k * 80) * 0.6
+		local flap = (sin(w) + sin(w * 2) * 0.25) * 0.36 + up * 0.75
+		local swing = sin(t * 9) * 0.35 * s
+		return if kind == "WingL" then ang(swing, 0, -flap) else ang(-swing, 0, flap)
+	elseif kind == "Leg1" or kind == "Leg2" then
+		local leg = sin(t * 5) * 0.08 * (1 - s) + sin(t * 9) * 0.62 * s
+		return ang((if kind == "Leg1" then leg else -leg) + up * 0.28, 0, 0)
+	elseif kind == "Orbit" then
+		return ang(0, t * 1.4 + seg(k, 0.2, 0.8) * pi * 4, 0) * cf(0, up * 0.5, 0)
+	end
+	return ang(sin(t * 2.3 + phase) * 0.12 + up * 0.18, 0, cos(t * 1.9 + phase) * 0.15 + sin(t * 9) * 0.1 * s + sin(k * 70) * 0.14 * shake)
 end
 
 ---------------------------------------------------------------- применение
@@ -236,7 +259,7 @@ function Poses.rig(model: Model, free: boolean?): any
 			local pivot = if own then cf(own) else limbPivot(p.Name, c0, neck)
 			if pivot or custom or free then
 				table.insert(rig.limbs, {
-					part = p, weld = weld, c0 = c0, kind = p.Name, pivot = pivot, size = (p :: any).Size,
+					part = p, weld = weld, c0 = c0, kind = p.Name, pivot = pivot, size = (p :: any).Size, phase = if own then own.X * 1.7 + own.Z * 1.1 else 0,
 					head = neck ~= nil and p.Name:sub(1, 4) == "Head", sub = p.Name:sub(1, 4) == "Head" and p.Name ~= "Head" and p.Name ~= "HeadEye",
 				})
 			end
@@ -249,7 +272,7 @@ function Poses.rig(model: Model, free: boolean?): any
 end
 
 function Poses.body(rig, t: number, s: number, k: number): CFrame
-	return if rig.custom then rig.custom.body(t, s, k) else rig.plain(t)
+	return if rig.custom then rig.custom.body(t, s, k) else plainBody(rig, t, s, k)
 end
 
 -- Растяжение тела. Обычная деталь только отъезжает; деталь оболочки сдвигается к своей грани
@@ -283,7 +306,12 @@ function Poses.apply(rig, t: number, s: number, k: number, head: CFrame): any
 	local resized = scale ~= rig.scale
 	rig.scale = scale
 	if k > 0 then
-		head = head:Lerp(ID, sin(k * pi)) -- во время особого движения голову ведёт поза
+		-- во время особого движения голову ведёт поза; обычные виды запрокидывают её и рычат
+		head = head:Lerp(ID, sin(k * pi))
+		if not pose then
+			local crouch, up, shake = rise(k)
+			head *= ang(up * 0.3 - crouch * 0.25, 0, sin(k * 100) * 0.08 * shake)
+		end
 	end
 	local headAt = pose and rig.neck * head * (pose.Head or ID) * rig.neck:Inverse()
 	local base = rig.root.CFrame
@@ -297,14 +325,14 @@ function Poses.apply(rig, t: number, s: number, k: number, head: CFrame): any
 				end
 				c = headAt * c
 			elseif l.pivot then
-				c = l.pivot * (m or limbMotion(l.kind, t, s, ID)) * l.pivot:Inverse() * c
+				c = l.pivot * (m or limbMotion(l.kind, t, s, ID, k, l.phase)) * l.pivot:Inverse() * c
 			end
 			if scale ~= Vector3.one or resized then
 				-- тянется место детали, а поворот конечности остаётся поверх
 				c = stretch(rig, l, scale) * l.c0:Inverse() * c
 			end
 		elseif l.pivot then
-			c = l.pivot * limbMotion(l.kind, t, s, head) * l.pivot:Inverse() * c
+			c = l.pivot * limbMotion(l.kind, t, s, head, k, l.phase) * l.pivot:Inverse() * c
 		end
 		if rig.free then
 			l.part.CFrame = base * c
