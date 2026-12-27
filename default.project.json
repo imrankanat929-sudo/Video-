@@ -17,7 +17,7 @@
     },
     "StarterPlayer": {
       "$className": "StarterPlayer",
-      "$properties": { "CameraMaxZoomDistance": 60 },
+      "$properties": { "CameraMaxZoomDistance": 45 },
       "StarterPlayerScripts": {
         "$className": "StarterPlayerScripts",
         "Client": { "$path": "src/client" }

@@ -1,4 +1,5 @@
--- lune run tests/server_test — прогоняет настоящий серверный код на симуляторе.
+-- lune run tests/server_test [номер] — прогоняет настоящий серверный код на симуляторе.
+-- Без номера идут все тесты подряд; tests/run.sh запускает их параллельно.
 local roblox = require("@lune/roblox")
 local process = require("@lune/process")
 local Sim = require("./RobloxSim")
@@ -104,7 +105,13 @@ local function boot(stores, options)
 	return world
 end
 
+local only = tonumber(process.args[1])
+local index = 0
 local function test(name, fn)
+	index += 1
+	if only and only ~= index then
+		return
+	end
 	print("• " .. name)
 	local ok, err = pcall(fn)
 	if not ok then
@@ -560,5 +567,9 @@ test("Studio без доступа к DataStore: игра работает бе�
 	sim.clean("studio")
 end)
 
+if only and passed + failed == 0 then
+	failed += 1
+	print(`  FAIL: test {only} ran no checks`)
+end
 print(`\n{passed} passed, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0)

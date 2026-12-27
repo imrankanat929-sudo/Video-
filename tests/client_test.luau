@@ -220,7 +220,12 @@ for _, p in points do
 	sim.event(p.Prompt, "Triggered"):fire(me)
 	frames(20)
 	check(gui[p:GetAttribute("Panel")].Visible, "prompt opens " .. p:GetAttribute("Panel"))
-	if p:GetAttribute("Arg") == "Epic" then
+	local egg = p:GetAttribute("Arg")
+	if egg then
+		local price = ({ Basic = "$300", Rare = "$3K", Epic = "$25K", Legendary = "$250K", Secret = "$10M" })[egg]
+		check(find(gui.Eggs, "OPEN").Label.Text == "OPEN  " .. price, egg .. " prompt selects its own egg")
+	end
+	if egg == "Epic" then
 		shot("eggs")
 		sim.advance(1)
 		local n = data().stats.hatched

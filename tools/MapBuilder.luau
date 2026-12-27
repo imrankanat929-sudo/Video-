@@ -149,18 +149,40 @@ local function display(parent, id, at, scale: number?)
 	return m
 end
 
-local function tree(parent, x, z, s, y: number?)
+-- Уже занятые места: { x, z, радиус }. Нужны, чтобы декор не вставал друг в друга
+local taken: { { number } } = {}
+
+local function leaf(parent, d, at, color, shadow: boolean?)
+	part(parent, "Leaves", v(d, d, d), at, color, nil, { shape = "ball", ghost = true, noShadow = not shadow })
+end
+
+-- far = дерево на скалах: меньше деталей и без тени
+local function tree(parent, x, z, s, y: number?, far: boolean?)
 	y = y or 0
-	local a = rng:NextNumber(0, 360)
-	local g = if rng:NextNumber() < 0.5 then rgb(66, 175, 70) else rgb(88, 200, 78)
-	local base = cf(x, y, z) * ang(0, a, 0)
-	cyl(parent, "Trunk", 1.5 * s, 7 * s, base * cf(0, 3.5 * s, 0), C.trunk)
-	part(parent, "Leaves", v(8 * s, 5.5 * s, 8 * s), base * cf(0, 8.6 * s, 0) * ang(0, 20, 4), g, nil, { ghost = true })
-	part(parent, "Leaves", v(6.4 * s, 7.2 * s, 6.4 * s), base * cf(0.2 * s, 9.2 * s, 0) * ang(5, 60, 0), g:Lerp(C.white, 0.08), nil, { ghost = true })
-	part(parent, "Leaves", v(4 * s, 3.4 * s, 4 * s), base * cf(2.6 * s, 7.4 * s, 1.6 * s) * ang(0, 40, 10), g:Lerp(rgb(20, 80, 40), 0.2), nil, { ghost = true })
+	table.insert(taken, { x, z, 4 * s })
+	local base = cf(x, y, z) * ang(0, rng:NextNumber(0, 360), 0)
+	local kind = rng:NextNumber()
+	if kind < 0.3 then
+		-- ёлка из убывающих ярусов
+		local g = rgb(40, 140, 82):Lerp(rgb(60, 165, 90), rng:NextNumber())
+		cyl(parent, "Trunk", 1.4 * s, 4 * s, base * cf(0, 2 * s, 0), C.trunk, nil, { noShadow = far })
+		for i = 0, if far then 2 else 3 do
+			cyl(parent, "Pine", (8 - i * 1.9) * s, 2.3 * s, base * cf(0, (4.2 + i * 2.2) * s, 0), g:Lerp(C.white, i * 0.05), nil, { ghost = true, noShadow = far })
+		end
+		return
+	end
+	local g = if kind < 0.65 then rgb(66, 178, 70) elseif kind < 0.94 then rgb(92, 204, 80) else rgb(255, 150, 200)
+	cyl(parent, "Trunk", 1.6 * s, 7 * s, base * cf(0, 3.5 * s, 0), C.trunk, nil, { noShadow = far })
+	leaf(parent, 7.6 * s, base * cf(0, 9 * s, 0), g, not far)
+	leaf(parent, 5.4 * s, base * cf(2.8 * s, 7.6 * s, 0.8 * s), g:Lerp(rgb(20, 80, 40), 0.16), not far)
+	leaf(parent, 5 * s, base * cf(-2.6 * s, 8 * s, -1 * s), g:Lerp(C.white, 0.06))
+	if not far then
+		leaf(parent, 4.4 * s, base * cf(0.6 * s, 12 * s, 0.4 * s), g:Lerp(C.white, 0.14))
+	end
 end
 
 local function rock(parent, x, z, s)
+	table.insert(taken, { x, z, 6 * s })
 	part(parent, "Rock", v(6 * s, 4 * s, 5 * s), cf(x, 1.2 * s, z) * ang(12, rng:NextNumber(0, 360), 8), C.rock)
 	part(parent, "Rock", v(3.6 * s, 2.6 * s, 4 * s), cf(x + 4 * s, 0.8 * s, z + 1.5 * s) * ang(-8, rng:NextNumber(0, 360), 14), rgb(122, 120, 144))
 end
@@ -283,8 +305,8 @@ local function buildHQ(map)
 		part(f, "GatePillar", v(5, 20, 6), at * cf(s * 12.5, 10, 25), C.wallDark)
 		part(f, "GateGlow", v(1, 17, 0.4), at * cf(s * 11, 9.5, 28.2), C.blue, NEON)
 		part(f, "FrontWall", v(9, 20, 3), at * cf(s * 19, 10, 23), C.wall)
-		part(f, "Spire", v(7, 38, 7), at * cf(s * 14, 66, -18), C.wallLight)
-		part(f, "SpireGlow", v(3, 30, 0.6), at * cf(s * 14, 66, -14.3), C.cyan, NEON)
+		part(f, "Spire", v(7, 74, 7), at * cf(s * 28, 84, -18), C.wallLight)
+		part(f, "SpireGlow", v(3, 34, 0.6), at * cf(s * 28, 101, -14.3), C.cyan, NEON)
 	end
 	part(f, "Front", v(48, 26, 4), at * cf(0, 33, 22), C.wall)
 	part(f, "FrontBand", v(34, 2.4, 0.6), at * cf(0, 22.8, 24.5), C.cyan, NEON)
@@ -292,6 +314,39 @@ local function buildHQ(map)
 	part(f, "HallCeiling", v(46, 1.5, 46), at * cf(0, 21, -1), C.wallDark)
 	part(f, "HallGlow", v(20, 0.4, 20), at * cf(0, 20, -2), rgb(200, 235, 255), NEON)
 	light(part(f, "HallLight", v(1, 1, 1), at * cf(0, 16, 0), C.white, nil, { t = 1, ghost = true }), rgb(200, 225, 255), 45, 1.4)
+
+	-- верхние ярусы: здание заметно со всей карты
+	part(f, "Upper", v(74, 34, 30), at * cf(0, 62, -10), C.wall)
+	part(f, "UpperCap", v(78, 3, 34), at * cf(0, 80, -10), C.wallDark)
+	part(f, "UpperBand", v(75, 1.4, 31), at * cf(0, 73, -10), C.blue, NEON)
+	part(f, "Crown", v(40, 18, 22), at * cf(0, 90, -11), C.wallLight)
+	part(f, "CrownCap", v(43, 2.4, 25), at * cf(0, 100, -11), C.wallDark)
+	part(f, "CrownBand", v(41, 1.4, 23), at * cf(0, 94, -11), C.purple, NEON)
+	cyl(f, "Mast", 2, 30, at * cf(0, 116, -11), C.wallDark)
+	part(f, "MastGlow", v(5, 5, 5), at * cf(0, 132, -11), C.cyan, NEON, { shape = "ball" })
+	for _, s in { -1, 1 } do
+		for k = 0, 2 do
+			part(f, "UpperWindow", v(4, 14, 0.6), at * cf(s * (20 + k * 6.5), 62, 5.2), C.cyan, NEON)
+		end
+		local x = s * 56
+		part(f, "SideTower", v(14, 62, 14), at * cf(x, 31, -12), C.wallLight)
+		part(f, "SideTowerCap", v(17, 3, 17), at * cf(x, 63, -12), C.wallDark)
+		part(f, "SideTowerDome", v(12, 12, 12), at * cf(x, 65, -12), C.blue, NEON, { shape = "ball" })
+		for _, y in { 40, 50 } do
+			part(f, "SideTowerBand", v(14.5, 1.2, 14.5), at * cf(x, y, -12), C.purple, NEON)
+		end
+		cyl(f, "Dish", 9, 1, at * cf(s * 40, 38, 8) * ang(50, 0, 0), C.white)
+		cyl(f, "DishPole", 1.2, 6, at * cf(s * 40, 35, 7), C.wallDark)
+		-- вазоны и знамёна у входа
+		for k = 0, 2 do
+			part(f, "Planter", v(9, 2.6, 4), at * cf(s * (31 + k * 13), 1.9, 29), C.wallDark)
+			for j = -1, 1 do
+				part(f, "PlanterBush", v(3.6, 3.6, 3.6), at * cf(s * (31 + k * 13) + j * 2.6, 4, 29), rgb(70, 190, 90), nil, { shape = "ball", ghost = true, noShadow = true })
+			end
+		end
+		part(f, "Banner", v(6, 15, 0.4), at * cf(s * 19, 11, 24.8), C.purple, nil, { ghost = true })
+		part(f, "BannerMark", v(3, 3, 0.5), at * cf(s * 19, 13, 25) * ang(0, 0, 45), C.white, NEON, { ghost = true })
+	end
 
 	-- колба над названием
 	cyl(f, "FlaskNeck", 4, 8, at * cf(0, 73, 24), rgb(150, 235, 255), GLASS, { t = 0.3 })
@@ -506,13 +561,13 @@ local function buildStealZone(map)
 	cyl(f, "WildPad", 12, 1, at * cf(0, 1.2, -5), C.black)
 	light(cyl(f, "WildRing", 13, 0.6, at * cf(0, 1.1, -5), C.red, NEON), C.red, 26, 1.5)
 	part(f, "WildSpot", v(1, 0.2, 1), at * cf(0, 1.8, -5) * ang(0, 180, 0), C.white, nil, { t = 1, ghost = true })
-	sign(f, "WildTimer", 18, 3.4, at * cf(0, 13, -14.2), { { "NEXT WILD", C.yellow } })
+	sign(f, "WildTimer", 18, 3.4, at * cf(0, 10.4, -14.2), { { "NEXT WILD", C.yellow } })
 end
 
 ------------------------------------------------------------------------ ЛАНДШАФТ
 local function buildTerrain(map)
 	local g = folder(map, "Ground")
-	part(g, "Grass", v(620, 8, 560), cf(0, -4, 0), C.grass)
+	part(g, "Grass", v(820, 8, 760), cf(0, -4, 0), C.grass)
 	-- дороги чуть выше травы
 	part(g, "RoadNS", v(34, 0.4, 240), cf(0, 0.1, 10), C.road)
 	part(g, "RoadEW", v(300, 0.4, 30), cf(0, 0.12, 0), C.road)
@@ -540,7 +595,7 @@ local function buildTerrain(map)
 
 	local nature = folder(map, "Nature")
 	for _, t in {
-		{ -58, -104, 1 }, { -34, -106, 0.8 }, { 58, -104, 1 }, { 34, -106, 0.8 }, { -40, 24, 0.7 }, { 44, 22, 0.7 },
+		{ -58, -104, 1 }, { -34, -106, 0.8 }, { 58, -104, 1 }, { 34, -106, 0.8 },
 		{ -113, -104, 1.1 }, { 113, -104, 1.1 }, { -112, -24, 0.9 }, { 114, -22, 0.9 }, { -114, 104, 1.2 }, { 114, 108, 1.2 },
 		{ -70, 104, 1 }, { 66, 110, 1 }, { -90, 112, 0.8 }, { -50, 152, 1 }, { -20, 153, 0.8 }, { 24, 152, 0.9 }, { 52, 153, 1.1 },
 		{ -108, 20, 0.8 }, { -40, -30, 0.6 }, { 40, -30, 0.6 },
@@ -557,34 +612,72 @@ local function buildTerrain(map)
 		end
 	end
 
-	-- скалы по периметру
+	-- Скалы тремя рядами. Дальний ряд сплошной и выше самой высокой камеры: за карту не заглянуть
 	local hills = folder(map, "Hills")
-	local function hill(x, z, w, h, d)
-		local rot = rng:NextNumber(-10, 10)
-		part(hills, "Cliff", v(w, h, d), cf(x, h / 2 - 1, z) * ang(0, rot, 0), rgb(120, 116, 140):Lerp(rgb(150, 145, 170), rng:NextNumber()))
-		part(hills, "Top", v(w + 2, 4, d + 2), cf(x, h, z) * ang(0, rot, 0), C.grassDark:Lerp(C.grass, rng:NextNumber()))
-		if rng:NextNumber() < 0.75 then
-			tree(hills, x + rng:NextNumber(-w / 4, w / 4), z + rng:NextNumber(-d / 4, d / 4), rng:NextNumber(1.2, 2), h + 2)
+	local function cliff(x, z, w, h, d, trees)
+		local rot = rng:NextNumber(-8, 8)
+		local tone = rgb(112, 108, 136):Lerp(rgb(150, 145, 172), rng:NextNumber())
+		local at = cf(x, 0, z) * ang(0, rot, 0)
+		part(hills, "Cliff", v(w, h, d), at * cf(0, h / 2 - 1, 0), tone, nil, { noShadow = true })
+		part(hills, "Ledge", v(w * 0.72, h * 0.55, d + 7), at * cf(rng:NextNumber(-6, 6), h * 0.27 - 1, 0), tone:Lerp(C.black, 0.12), nil, { noShadow = true })
+		part(hills, "LedgeTop", v(w * 0.74, 1.6, d + 8.5), at * cf(0, h * 0.55 - 1, 0), C.grassDark, nil, { noShadow = true })
+		part(hills, "Top", v(w + 2, 4, d + 2), at * cf(0, h, 0), C.grassDark:Lerp(C.grass, rng:NextNumber()), nil, { noShadow = true })
+		for _ = 1, trees do
+			tree(hills, x + rng:NextNumber(-w / 3, w / 3), z + rng:NextNumber(-d / 3, d / 3), rng:NextNumber(1.3, 2.2), h + 2, true)
 		end
+	end
+	local function wall(x, z, w, h, d)
+		part(hills, "Mountain", v(w, h, d), cf(x, h / 2 - 4, z), rgb(104, 104, 140):Lerp(rgb(132, 130, 164), rng:NextNumber()), nil, { noShadow = true })
+		part(hills, "MountainTop", v(w + 3, 5, d + 3), cf(x, h - 3, z), rgb(70, 158, 88):Lerp(rgb(92, 184, 100), rng:NextNumber()), nil, { noShadow = true })
 	end
 	for _, s in { -1, 1 } do
 		for z = -230, 230, 38 do
-			hill(s * (236 + rng:NextNumber(-6, 6)), z, 52, rng:NextNumber(22, 44), 44)
-			hill(s * (278 + rng:NextNumber(-6, 6)), z + 15, 56, rng:NextNumber(48, 82), 50)
+			cliff(s * (238 + rng:NextNumber(-3, 5)), z, 50, rng:NextNumber(26, 46), 44, rng:NextInteger(0, 1))
+			cliff(s * (284 + rng:NextNumber(-5, 5)), z + 15, 56, rng:NextNumber(66, 92), 52, rng:NextInteger(1, 2))
 		end
-		for x = -190, 190, 38 do
-			if s > 0 then
-				hill(x, 196 + rng:NextNumber(-4, 4), 44, rng:NextNumber(14, 26), 40)
-			else
-				hill(x, -218 + rng:NextNumber(-6, 6), 46, rng:NextNumber(34, 70), 46)
-			end
+		-- соседние блоки перекрываются на 14 стадов, щелей нет
+		for z = -330, 330, 44 do
+			wall(s * 342, z, 60, rng:NextNumber(118, 158), 58)
 		end
+		for x = -342, 342, 44 do
+			wall(x, s * 318, 58, rng:NextNumber(118, 158), 60)
+		end
+		for x = -200, 200, 40 do
+			cliff(x, if s > 0 then 203 + rng:NextNumber(0, 4) else -222 + rng:NextNumber(-4, 2), 46, if s > 0 then rng:NextNumber(18, 32) else rng:NextNumber(38, 62), 40, rng:NextInteger(0, 1))
+			cliff(x + 14, s * 256, 52, rng:NextNumber(66, 92), 50, rng:NextInteger(1, 2))
+		end
+	end
+	-- водопады по бокам от главного здания
+	for _, s in { -1, 1 } do
+		local at = cf(s * 116, 0, -188)
+		part(hills, "FallCliff", v(44, 58, 14), at * cf(0, 28, -6), rgb(126, 122, 148), nil, { noShadow = true })
+		part(hills, "FallTop", v(46, 4, 18), at * cf(0, 58, -6), C.grass, nil, { noShadow = true })
+		part(hills, "Water", v(14, 58, 1.6), at * cf(0, 30, 1.6), rgb(90, 195, 255), GLASS, { t = 0.2, ghost = true })
+		for k = -1, 1 do
+			part(hills, "WaterFoam", v(1.2, 56, 0.6), at * cf(k * 4.4, 29, 2.5), rgb(215, 245, 255), nil, { t = 0.3, ghost = true, noShadow = true })
+		end
+		cyl(hills, "PoolRim", 36, 1.4, at * cf(0, 0.4, 16), C.rock)
+		cyl(hills, "Pool", 32, 1.5, at * cf(0, 0.45, 16), rgb(80, 190, 250), GLASS, { t = 0.15 })
+		local mist = part(hills, "Mist", v(16, 1, 4), at * cf(0, 1.6, 4), C.white, nil, { t = 1, ghost = true })
+		local e = Instance.new("ParticleEmitter")
+		e.Color = ColorSequence.new(rgb(225, 245, 255))
+		e.Rate = 10
+		e.Lifetime = NumberRange.new(1, 2)
+		e.Speed = NumberRange.new(2, 5)
+		e.SpreadAngle = Vector2.new(40, 40)
+		e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2), NumberSequenceKeypoint.new(1, 0) })
+		e.Parent = mist
+		for k = 0, 6 do
+			local a = math.rad(20 + k * 23)
+			part(hills, "PoolRock", v(4, 3, 3.4), at * cf(math.cos(a) * 18, 0.8, 16 + math.sin(a) * 18) * ang(k * 13, k * 50, 9), C.rock)
+		end
+		table.insert(taken, { s * 116, -172, 23 })
 	end
 	-- облака
 	local clouds = folder(map, "Clouds")
 	for i = 1, 9 do
 		local a = i / 9 * math.pi * 2
-		local c = cf(math.cos(a) * 330, 150 + (i % 3) * 22, math.sin(a) * 330)
+		local c = cf(math.cos(a) * 330, 205 + (i % 3) * 22, math.sin(a) * 330)
 		for k = -1, 1 do
 			local d = 46 - math.abs(k) * 14
 			part(clouds, "Cloud", v(d, d, d), c * cf(k * 26, math.abs(k) * -5, k * 6), C.white, nil, { shape = "ball", ghost = true, noShadow = true })
@@ -598,7 +691,229 @@ local function buildTerrain(map)
 	end
 end
 
+------------------------------------------------------------------------ ДЕКОР
+
+-- Свободно ли место: не дорога, не здание, не база и не другой декор
+local ZONES = {
+	-- { x, z, радиус }
+	{ 0, 0, 46 }, { -76, -66, 33 }, { 76, -66, 35 }, { 84, 34, 27 }, { 92, 78, 17 }, { -86, 58, 35 },
+}
+local RECTS = {
+	-- { x0, x1, z0, z1 }
+	{ -19, 19, -134, 142 }, { -150, 150, -17, 17 }, { -149, -119, -146, 146 }, { 119, 149, -146, 146 }, { -150, 150, 114, 142 },
+	{ -150, 150, -134, -106 }, { -49, 49, 53, 115 }, { -76, 76, -190, -124 }, { -206, -146, -124, -4 }, { 146, 206, -124, -4 }, { -206, -146, 4, 124 }, { 146, 206, 4, 124 },
+}
+local DIAGONALS = { { -62, -48, -40 }, { 62, -48, 40 }, { -60, 40, 35 }, { 60, 40, -35 } }
+
+local function free(x, z, r)
+	for _, t in taken do
+		if (Vector3.new(x - t[1], 0, z - t[2])).Magnitude < r + t[3] then
+			return false
+		end
+	end
+	for _, t in ZONES do
+		if (Vector3.new(x - t[1], 0, z - t[2])).Magnitude < r + t[3] then
+			return false
+		end
+	end
+	for _, q in RECTS do
+		if x > q[1] - r and x < q[2] + r and z > q[3] - r and z < q[4] + r then
+			return false
+		end
+	end
+	for _, d in DIAGONALS do
+		local p = (cf(d[1], 0, d[2]) * ang(0, d[3], 0)):PointToObjectSpace(v(x, 0, z))
+		if math.abs(p.X) < 56 + r and math.abs(p.Z) < 12 + r then
+			return false
+		end
+	end
+	return true
+end
+
+local FLOWERS = { rgb(255, 95, 130), rgb(255, 215, 70), rgb(190, 110, 255), rgb(255, 255, 255), rgb(90, 200, 255), rgb(255, 150, 60) }
+
+local DECOR = {
+	bush = { 3.2, function(f, at)
+		local g = rgb(58, 168, 70):Lerp(rgb(100, 210, 90), rng:NextNumber())
+		leaf(f, 4.4, at * cf(0, 1.4, 0), g)
+		leaf(f, 3.2, at * cf(2, 1, 0.6), g:Lerp(C.white, 0.1))
+		leaf(f, 2.8, at * cf(-1.8, 0.9, 0.8), g:Lerp(C.black, 0.12))
+	end },
+	flowers = { 2.4, function(f, at)
+		local color = FLOWERS[rng:NextInteger(1, #FLOWERS)]
+		for i = 0, 2 do
+			local c = at * ang(0, i * 120 + rng:NextNumber(0, 50), 0) * cf(rng:NextNumber(0.6, 1.9), 0, 0)
+			local h = rng:NextNumber(1, 1.8)
+			part(f, "Stem", v(0.2, h, 0.2), c * cf(0, h / 2, 0), rgb(50, 150, 60), nil, { ghost = true, noShadow = true })
+			part(f, "Petals", v(1.1, 0.35, 1.1), c * cf(0, h, 0) * ang(12, i * 30, 0), color, nil, { ghost = true, noShadow = true })
+		end
+	end },
+	grass = { 1.6, function(f, at)
+		for i = 0, 2 do
+			part(f, "Blade", v(0.3, 1.8, 0.7), at * ang(0, i * 80, 0) * cf(0.5, 0.7, 0) * ang(0, 0, -16), rgb(70, 178, 66), nil, { class = "WedgePart", ghost = true, noShadow = true })
+		end
+	end },
+	mushrooms = { 2.4, function(f, at)
+		for i, h in { 2.4, 1.5, 1.1 } do
+			local c = at * ang(0, i * 120, 0) * cf(1.1, 0, 0)
+			cyl(f, "MushStem", h * 0.3, h, c * cf(0, h / 2, 0), rgb(250, 235, 215), nil, { ghost = true, noShadow = true })
+			cyl(f, "MushCap", h, h * 0.3, c * cf(0, h, 0), rgb(120, 90, 255), NEON, { ghost = true })
+			cyl(f, "MushTop", h * 0.6, h * 0.25, c * cf(0, h * 1.22, 0), rgb(170, 140, 255), nil, { ghost = true, noShadow = true })
+		end
+	end },
+	crystals = { 3, function(f, at)
+		local color = ({ C.cyan, C.purple, C.green })[rng:NextInteger(1, 3)]
+		for i, h in { 5, 3.4, 2.6 } do
+			part(f, "Crystal", v(1.1, h, 1.1), at * ang(0, i * 120, 0) * cf(0.8, h * 0.4, 0) * ang(0, 45, -14), color:Lerp(C.white, i * 0.08), NEON)
+		end
+		part(f, "CrystalRock", v(4, 1.4, 3.6), at * cf(0, 0.4, 0) * ang(4, 20, 5), C.rock)
+	end },
+	barrels = { 3.4, function(f, at)
+		for i = 0, 2 do
+			local c = at * ang(0, i * 120, 0) * cf(1.6, 0, 0)
+			cyl(f, "Barrel", 2.6, 3.6, c * cf(0, 1.8, 0), if i == 0 then rgb(245, 190, 40) else rgb(70, 78, 110))
+			cyl(f, "BarrelGlow", 2.75, 0.5, c * cf(0, 2.2, 0), rgb(130, 255, 80), NEON)
+		end
+	end },
+	crates = { 3.6, function(f, at)
+		for i, c in { cf(-1.6, 1.6, 0), cf(1.8, 1.6, 0.4) * ang(0, 14, 0), cf(0, 4.7, 0.2) * ang(0, -9, 0) } do
+			part(f, "Crate", v(3.1, 3.1, 3.1), at * c, if i == 2 then rgb(90, 98, 138) else rgb(188, 128, 76))
+			part(f, "CrateBand", v(3.25, 0.5, 3.25), at * c, if i == 2 then C.cyan else rgb(120, 76, 48), if i == 2 then NEON else nil)
+		end
+	end },
+}
+
+local function scatter(f, kind, count, x0, x1, z0, z1)
+	local radius, build = DECOR[kind][1] :: number, DECOR[kind][2] :: any
+	local made = 0
+	for _ = 1, count * 25 do
+		if made >= count then
+			break
+		end
+		local x, z = rng:NextNumber(x0, x1), rng:NextNumber(z0, z1)
+		if free(x, z, radius) then
+			made += 1
+			table.insert(taken, { x, z, radius })
+			build(f, cf(x, 0, z) * ang(0, rng:NextNumber(0, 360), 0))
+		end
+	end
+end
+
+local function bench(f, at)
+	part(f, "BenchSeat", v(7, 0.5, 2), at * cf(0, 1.8, 0), rgb(200, 138, 84))
+	part(f, "BenchBack", v(7, 2, 0.4), at * cf(0, 3.2, -1) * ang(-10, 0, 0), rgb(200, 138, 84))
+	for _, s in { -1, 1 } do
+		part(f, "BenchLeg", v(0.6, 1.8, 2), at * cf(s * 2.8, 0.9, 0), C.wallDark)
+	end
+end
+
+local function streetLamp(f, at, color)
+	cyl(f, "StreetBase", 2, 0.8, at * cf(0, 0.6, 0), C.wallDark)
+	cyl(f, "StreetPole", 0.7, 13, at * cf(0, 7, 0), C.wallDark)
+	part(f, "StreetArm", v(0.6, 0.6, 4), at * cf(0, 13.3, 1.6), C.wallDark, nil, { ghost = true })
+	part(f, "StreetBulb", v(1.6, 0.8, 2.4), at * cf(0, 12.9, 3), color, NEON, { ghost = true })
+end
+
+local function buildDecor(map)
+	local f = folder(map, "Decor")
+	local street = folder(f, "Street")
+
+	-- фонари вдоль дорог и у баз
+	for _, s in { -1, 1 } do
+		for _, z in { -112, -64, 64, 112 } do
+			streetLamp(street, cf(s * 118, 0, z) * ang(0, s * 90, 0), if s < 0 then C.cyan else C.yellow)
+			table.insert(taken, { s * 118, z, 3 })
+		end
+		for _, z in { -92, -56 } do
+			streetLamp(street, cf(s * 20, 0, z) * ang(0, s * -90, 0), rgb(255, 235, 190))
+			table.insert(taken, { s * 20, z, 2 })
+		end
+	end
+	-- скамейки вокруг площади, лицом к колбе
+	for _, a in { 22, 68, 112, 158, 202, 248, 292, 338 } do
+		local at = cf(0, 0.6, 0) * ang(0, a, 0) * cf(0, 0, 38) * ang(0, 180, 0)
+		bench(street, at)
+	end
+	-- указатели на перекрёстках
+	for _, w in {
+		{ -23, -44, "MUTATION LAB", C.purple }, { 23, -44, "EGGS", C.yellow }, { -48, 20, "STEAL ZONE", C.red }, { 48, 20, "UPGRADES", C.green },
+	} do
+		table.insert(taken, { w[1], w[2], 5 })
+		cyl(street, "PostPole", 0.7, 8, cf(w[1], 4, w[2]), C.wallDark)
+		sign(street, "Post", 11, 2.4, cf(w[1], 8.4, w[2]), { { w[3], C.white } }, w[4])
+	end
+	-- голографические экраны у магазина
+	for _, s in { -1, 1 } do
+		local at = cf(s * 42, 0.7, 84) * ang(0, s * -90, 0)
+		part(street, "HoloFrame", v(13, 10, 1), at * cf(0, 7.5, 0), C.wallDark)
+		part(street, "HoloScreen", v(11.6, 8.6, 1.2), at * cf(0, 7.5, 0), if s < 0 then C.purple else C.blue, NEON)
+		part(street, "HoloLeg", v(2, 3, 2), at * cf(0, 1.4, 0), C.wallDark)
+	end
+	-- конусы, камеры и ограждение у Steal Zone
+	local steal = cf(-86, 0, 58) * ang(0, 60, 0)
+	for i = -2, 2 do
+		local c = steal * cf(i * 9, 0, 23)
+		cyl(street, "Cone", 1.9, 0.4, c * cf(0, 0.5, 0), rgb(40, 40, 50))
+		cyl(street, "Cone", 1.4, 1.3, c * cf(0, 1.2, 0), rgb(255, 120, 40))
+		cyl(street, "Cone", 0.9, 1, c * cf(0, 2.3, 0), C.white)
+		cyl(street, "Cone", 0.5, 0.7, c * cf(0, 3.1, 0), rgb(255, 120, 40))
+	end
+	for _, s in { -1, 1 } do
+		local c = steal * cf(s * 24, 0, 16)
+		cyl(street, "CamPole", 0.8, 11, c * cf(0, 5.5, 0), C.wallDark)
+		part(street, "Cam", v(1.6, 1.5, 3), c * cf(0, 11.4, -0.6) * ang(-20, s * 25, 0), C.white)
+		part(street, "CamEye", v(0.9, 0.9, 0.3), c * cf(0, 11.4, -0.6) * ang(-20, s * 25, 0) * cf(0, 0, -1.6), C.red, NEON)
+	end
+	-- украшения баз: клумбы у входа и антенны (не мешают щиту и проходу)
+	for _, s in { -1, 1 } do
+		for _, z in { -96, -32, 32, 96 } do
+			local at = cf(s * 176, 0, z) * ang(0, s * -90, 0)
+			for _, k in { -1, 1 } do
+				part(street, "BasePlanter", v(9, 1.6, 1.6), at * cf(k * 19.5, 0.9, 29.2), C.wallDark)
+				for j = -1, 1 do
+					leaf(street, 2.3, at * cf(k * 19.5 + j * 2.8, 2.2, 29.2), rgb(80, 200, 95))
+				end
+			end
+			cyl(street, "Antenna", 0.5, 9, at * cf(-22, 19.5, -27), C.wallDark)
+			part(street, "AntennaTip", v(1.4, 1.4, 1.4), at * cf(-22, 24.4, -27), C.red, NEON, { shape = "ball", ghost = true })
+		end
+	end
+
+	-- парящие острова
+	local sky = folder(f, "Islands")
+	for i, p in { v(-96, 96, -128), v(104, 112, -120), v(-150, 118, 70), v(150, 100, 84) } do
+		local at = cf(p) * ang(0, i * 50, 0)
+		cyl(sky, "IslandTop", 34, 4, at, C.grass, nil, { noShadow = true })
+		cyl(sky, "IslandRock", 29, 8, at * cf(0, -5.5, 0), C.rock, nil, { noShadow = true })
+		cyl(sky, "IslandRock", 19, 8, at * cf(1, -12.5, 0), rgb(122, 120, 144), nil, { noShadow = true })
+		cyl(sky, "IslandRock", 9, 7, at * cf(0, -19, 1), C.rock, nil, { noShadow = true })
+		tree(sky, p.X - 5, p.Z + 3, 1.3, p.Y + 2, true)
+		tree(sky, p.X + 7, p.Z - 4, 0.9, p.Y + 2, true)
+		for k = 0, 2 do
+			part(sky, "IslandCrystal", v(1.8, 7 - k * 1.5, 1.8), at * cf(4 + k * 2, 4, 7) * ang(0, 45, k * -14), if i % 2 == 0 then C.purple else C.cyan, NEON)
+		end
+	end
+
+	-- растительность и ящики по свободным местам
+	local green = folder(f, "Green")
+	for _, spec in {
+		{ "barrels", 5, -116, 116, -106, 112 }, { "crates", 5, -116, 116, -106, 112 }, { "crystals", 9, -118, 118, -106, 112 },
+		{ "bush", 26, -118, 118, -106, 112 }, { "mushrooms", 9, -118, 118, -106, 112 }, { "flowers", 34, -118, 118, -106, 112 }, { "grass", 28, -118, 118, -106, 112 },
+		-- южная полоса, углы и площадки у водопадов
+		{ "bush", 12, -205, 205, 144, 172 }, { "flowers", 12, -205, 205, 144, 172 }, { "crystals", 5, -205, 205, 144, 172 },
+		{ "bush", 14, -205, 205, -186, -128 }, { "flowers", 12, -205, 205, -186, -128 }, { "crystals", 6, -205, 205, -186, -128 },
+	} do
+		scatter(green, spec[1], spec[2], spec[3], spec[4], spec[5], spec[6])
+	end
+	for _, t in { { -170, -150 }, { 170, -150 }, { -190, -172 }, { 190, -172 }, { -176, 152 }, { 176, 152 }, { -120, 156 }, { 120, 156 }, { -92, -150 }, { 92, -150 } } do
+		if free(t[1], t[2], 3) then
+			tree(green, t[1], t[2], rng:NextNumber(1, 1.4))
+		end
+	end
+end
+
 function MapBuilder.build()
+	table.clear(taken)
 	local map = Instance.new("Model")
 	map.Name = "Map"
 	buildTerrain(map)
@@ -618,6 +933,8 @@ function MapBuilder.build()
 			buildBase(bases, i, cf(s * 176, 0, z) * ang(0, s * -90, 0))
 		end
 	end
+
+	buildDecor(map)
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "Spawn"

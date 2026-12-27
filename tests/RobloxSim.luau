@@ -83,6 +83,17 @@ local function classInfo(class: string)
 	return info
 end
 
+-- Диск читаем один раз за процесс: повторные вызовы fs из второго мира иногда навсегда зацикливают Lune
+local disk = {}
+local function readDisk(path: string)
+	local entry = disk[path]
+	if not entry then
+		entry = if fs.isDir(path) then { list = fs.readDir(path) } else { text = fs.readFile(path) }
+		disk[path] = entry
+	end
+	return entry
+end
+
 function Sim.new(options: any?)
 	options = options or {}
 	local sim = { time = 1000, errors = {}, warnings = {}, kicked = {}, stores = {}, storeFails = 0, studio = options.studio == true }
@@ -646,12 +657,13 @@ function Sim.new(options: any?)
 	local sources = {}
 	local function mount(path, name, parent)
 		local o
-		if fs.isDir(path) then
+		local entry = readDisk(path)
+		if entry.list then
 			o = new("Folder")
 			o.Name = name
 			o.Parent = parent
-			for _, entry in fs.readDir(path) do
-				mount(path .. "/" .. entry, entry, o)
+			for _, child in entry.list do
+				mount(path .. "/" .. child, child, o)
 			end
 		else
 			local base = name:gsub("%.luau$", "")
@@ -665,7 +677,7 @@ function Sim.new(options: any?)
 			o.Name = base:gsub("%.server$", ""):gsub("%.client$", "")
 			o.Parent = parent
 			-- читаем сразу: файловые операции Lune асинхронны и сбили бы наш планировщик
-			sources[o] = { path = path, text = fs.readFile(path) }
+			sources[o] = { path = path, text = entry.text }
 		end
 		return o
 	end

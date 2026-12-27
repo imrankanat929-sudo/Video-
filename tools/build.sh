@@ -3,6 +3,5 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 lune run tools/bake_map
-lune run tests/server_test
-lune run tests/client_test
+tests/run.sh
 rojo build -o StealASpecimen.rbxl
