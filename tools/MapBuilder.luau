@@ -25,6 +25,34 @@ local C = {
 local NEON, GLASS = Enum.Material.Neon, Enum.Material.Glass
 local PLASTIC = Enum.Material.SmoothPlastic
 
+-- Фактура по назначению: трава, камень, дерево и бетон вместо гладкого пластика
+local M = Enum.Material
+local BY_COLOR = {
+	{ C.grass, M.Grass }, { C.grassDark, M.Grass }, { C.road, M.Concrete }, { C.road2, M.Concrete }, { C.wood, M.WoodPlanks }, { C.trunk, M.Wood }, { C.rock, M.Slate },
+}
+local BY_NAME = {
+	Cliff = M.Slate, Ledge = M.Slate, Mountain = M.Slate, FallCliff = M.Slate, Rock = M.Slate, IslandRock = M.Slate, CrystalRock = M.Slate, PoolRim = M.Slate, PoolRock = M.Slate,
+	Top = M.Grass, LedgeTop = M.Grass, MountainTop = M.Grass, FallTop = M.Grass, Moss = M.Grass, Sidewalk = M.Concrete, Lot = M.Concrete, Curb = M.Concrete,
+	Crate = M.WoodPlanks, LiftCrate = M.WoodPlanks, BenchSeat = M.WoodPlanks, BenchBack = M.WoodPlanks, Shelf = M.WoodPlanks, Barrel = M.Metal, Truss = M.Metal, TrussTop = M.Metal, Pipe = M.Metal, Rail = M.Metal,
+}
+local function texture(name, color)
+	if BY_NAME[name] then
+		return BY_NAME[name]
+	end
+	for _, q in BY_COLOR do
+		if q[1] == color then
+			return q[2]
+		end
+	end
+	return PLASTIC
+end
+
+-- Мелочь, которую MapController убирает на телефонах
+local DETAIL = {}
+for _, name in { "Berry", "Pollen", "Fruit", "Blade", "Rib", "Buttress", "BeamBolt", "Plank", "DaisSeam", "RailPost", "FloorSeam", "MushDot", "BarrelRim", "CrateEdge", "JarLid", "TowerRib", "TowerShopSill", "RoofRib", "LampBand", "Mown" } do
+	DETAIL[name] = true
+end
+
 local rng = Random.new(7)
 
 local function part(parent, name, size, at, color, material: any?, opts: any?)
@@ -37,11 +65,16 @@ local function part(parent, name, size, at, color, material: any?, opts: any?)
 		at = at * ang(0, 0, 90)
 	elseif class == "Part" and opts and opts.shape == "ball" then
 		p.Shape = Enum.PartType.Ball
+	elseif opts and opts.shape == "egg" then
+		-- эллипсоид произвольных пропорций
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.Sphere
+		mesh.Parent = p
 	end
 	p.Size = size
 	p.CFrame = at
 	p.Color = color
-	p.Material = material or PLASTIC
+	p.Material = material or texture(name, color)
 	p.Anchored = true
 	p.TopSurface = Enum.SurfaceType.Smooth
 	p.BottomSurface = Enum.SurfaceType.Smooth
@@ -49,6 +82,9 @@ local function part(parent, name, size, at, color, material: any?, opts: any?)
 	p.CanCollide = not (opts and opts.ghost)
 	p.CastShadow = not (material == NEON or material == GLASS or (opts and opts.noShadow))
 	p.CanTouch = false
+	if DETAIL[name] then
+		p:AddTag("Detail")
+	end
 	p.Parent = parent
 	return p
 end
@@ -57,6 +93,13 @@ local function cyl(parent, name, d, h, at, color, material: any?, opts: any?)
 	opts = opts or {}
 	opts.shape = "cyl"
 	return part(parent, name, v(d, h, d), at, color, material, opts)
+end
+
+-- Эллипсоид: листва, камни, купола
+local function blob(parent, name, size, at, color, material: any?, opts: any?)
+	opts = opts or {}
+	opts.shape = "egg"
+	return part(parent, name, size, at, color, material, opts)
 end
 
 local function folder(parent, name)
@@ -171,29 +214,56 @@ local function tree(parent, x, z, s, y: number?, far: boolean?)
 	table.insert(taken, { x, z, 4 * s })
 	local base = cf(x, y, z) * ang(0, rng:NextNumber(0, 360), 0)
 	local kind = rng:NextNumber()
+	local quiet = { ghost = true, noShadow = true }
+	local function crown(size, at, color, shadow)
+		blob(parent, "Leaves", size * s, base * at, color, nil, { ghost = true, noShadow = far or not shadow })
+	end
 	if kind < 0.3 then
-		-- ёлка из убывающих ярусов
-		local g = rgb(40, 140, 82):Lerp(rgb(60, 165, 90), rng:NextNumber())
+		-- ёлка: пухлые ярусы, у каждого светлая кромка
+		local g = rgb(34, 128, 80):Lerp(rgb(58, 160, 92), rng:NextNumber())
 		cyl(parent, "Trunk", 1.4 * s, 4 * s, base * cf(0, 2 * s, 0), C.trunk, nil, { noShadow = far })
-		for i = 0, if far then 2 else 3 do
-			cyl(parent, "Pine", (8 - i * 1.9) * s, 2.3 * s, base * cf(0, (4.2 + i * 2.2) * s, 0), g:Lerp(C.white, i * 0.05), nil, { ghost = true, noShadow = far })
+		for i = 0, if far then 2 else 4 do
+			local w = (8.6 - i * (if far then 2.3 else 1.6)) * s
+			local h = (4 + i * (if far then 2.7 else 1.9)) * s
+			blob(parent, "Pine", v(w, 3.4 * s, w), base * cf(0, h, 0) * ang(0, i * 40, 4), g:Lerp(C.white, i * 0.045), nil, { ghost = true, noShadow = far })
 		end
+		blob(parent, "Pine", v(1.3, 4, 1.3) * s, base * cf(0, (if far then 11.4 else 13.4) * s, 0), g:Lerp(C.white, 0.22), nil, quiet)
 		return
 	end
-	local g = if kind < 0.65 then rgb(66, 178, 70) elseif kind < 0.94 then rgb(92, 204, 80) else rgb(255, 150, 200)
-	cyl(parent, "Trunk", 1.6 * s, 7 * s, base * cf(0, 3.5 * s, 0), C.trunk, nil, { noShadow = far })
-	leaf(parent, 7.6 * s, base * cf(0, 9 * s, 0), g, not far)
-	leaf(parent, 5.4 * s, base * cf(2.8 * s, 7.6 * s, 0.8 * s), g:Lerp(rgb(20, 80, 40), 0.16), not far)
-	leaf(parent, 5 * s, base * cf(-2.6 * s, 8 * s, -1 * s), g:Lerp(C.white, 0.06))
-	if not far then
-		leaf(parent, 4.4 * s, base * cf(0.6 * s, 12 * s, 0.4 * s), g:Lerp(C.white, 0.14))
+	local g = if kind < 0.65 then rgb(66, 178, 70) elseif kind < 0.94 then rgb(96, 206, 84) else rgb(255, 150, 200)
+	local dark = g:Lerp(rgb(20, 80, 60), 0.22)
+	cyl(parent, "Trunk", 1.7 * s, 7 * s, base * cf(0, 3.5 * s, 0) * ang(0, 0, 3), C.trunk, nil, { noShadow = far })
+	crown(v(8.4, 6.4, 8), cf(0, 9 * s, 0), g, true)
+	crown(v(6, 4.6, 5.8), cf(3 * s, 7.6 * s, 1 * s), dark, true)
+	crown(v(5.6, 4.6, 5.6), cf(-2.8 * s, 8 * s, -1.2 * s), g:Lerp(C.white, 0.07), false)
+	if far then
+		return
+	end
+	crown(v(5.4, 4.2, 5.4), cf(0.4 * s, 11.8 * s, 0.3 * s), g:Lerp(C.white, 0.15), false)
+	crown(v(4.8, 3.8, 4.8), cf(-0.8 * s, 7.4 * s, 2.9 * s), dark, false)
+	crown(v(3, 2.2, 3), cf(-1.8 * s, 12.2 * s, 1.4 * s), g:Lerp(C.white, 0.25), false)
+	-- корни и ветка
+	for i = 0, 2 do
+		blob(parent, "Trunk", v(1.3, 1.1, 2.8) * s, base * ang(0, i * 120, 0) * cf(0, 0.35 * s, 1 * s) * ang(16, 0, 0), C.trunk, nil, quiet)
+	end
+	cyl(parent, "Trunk", 0.8 * s, 3.4 * s, base * cf(1.3 * s, 5.6 * s, 0.4 * s) * ang(0, 0, -48), C.trunk, nil, quiet)
+	-- плоды или цветы
+	local fruit = if kind > 0.94 then C.white elseif kind < 0.65 then rgb(255, 92, 84) else rgb(255, 214, 90)
+	for i = 0, 2 do
+		part(parent, "Fruit", v(0.8, 0.8, 0.8) * s, base * ang(0, 40 + i * 118, 0) * cf(0, (8.4 + i * 0.7) * s, 3.9 * s), fruit, nil, { shape = "ball", ghost = true, noShadow = true })
 	end
 end
 
 local function rock(parent, x, z, s)
 	table.insert(taken, { x, z, 6 * s })
-	part(parent, "Rock", v(6 * s, 4 * s, 5 * s), cf(x, 1.2 * s, z) * ang(12, rng:NextNumber(0, 360), 8), C.rock)
-	part(parent, "Rock", v(3.6 * s, 2.6 * s, 4 * s), cf(x + 4 * s, 0.8 * s, z + 1.5 * s) * ang(-8, rng:NextNumber(0, 360), 14), rgb(122, 120, 144))
+	local turn = rng:NextNumber(0, 360)
+	local at = cf(x, 0, z) * ang(0, turn, 0)
+	local pale = rgb(168, 166, 188)
+	part(parent, "Rock", v(6, 4, 5) * s, at * cf(0, 1.2 * s, 0) * ang(12, 0, 8), C.rock)
+	part(parent, "Rock", v(4.4, 3.6, 5.6) * s, at * cf(-0.6 * s, 1.5 * s, 0.4 * s) * ang(-6, 42, -14), pale, nil, { noShadow = true })
+	part(parent, "Rock", v(3.6, 2.6, 4) * s, at * cf(4 * s, 0.8 * s, 1.5 * s) * ang(-8, 30, 14), rgb(122, 120, 144))
+	part(parent, "Rock", v(1.8, 1.4, 1.6) * s, at * cf(-3.8 * s, 0.4 * s, 2.4 * s) * ang(20, 60, 10), pale, nil, { ghost = true, noShadow = true })
+	blob(parent, "Moss", v(3.8, 0.9, 3.4) * s, at * cf(-0.2 * s, 3.2 * s, 0.2 * s) * ang(10, 0, 4), C.grass, nil, { ghost = true, noShadow = true })
 end
 
 -- Газон с белым бордюром
@@ -201,13 +271,48 @@ local function lawn(parent, x, z, w, d, rot: number?)
 	local at = cf(x, 0, z) * ang(0, rot or 0, 0)
 	part(parent, "Curb", v(w + 2, 0.9, d + 2), at * cf(0, 0.1, 0), C.white)
 	part(parent, "Lawn", v(w, 1, d), at * cf(0, 0.25, 0), C.grass)
+	-- скошенные полосы
+	for i = 0, math.floor(w / 12) - 1 do
+		part(parent, "Mown", v(6, 0.04, d - 1), at * cf(-w / 2 + 6 + i * 12, 0.76, 0), rgb(104, 206, 86), M.Grass, { ghost = true, noShadow = true })
+	end
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			cyl(parent, "CurbPost", 1.6, 1.5, at * cf(sx * (w / 2 + 0.4), 0.7, sz * (d / 2 + 0.4)), C.wallDark)
+			part(parent, "CurbLight", v(1.1, 1.1, 1.1), at * cf(sx * (w / 2 + 0.4), 1.6, sz * (d / 2 + 0.4)), rgb(255, 240, 190), NEON, { shape = "ball", ghost = true })
+		end
+	end
 end
 
 local function lamp(parent, at, color)
-	part(parent, "LampBase", v(2.4, 1.2, 2.4), at * cf(0, 0.6, 0), C.wallDark)
-	part(parent, "LampPole", v(1, 7, 1), at * cf(0, 4.5, 0), C.wallDark)
-	part(parent, "LampGlow", v(1.4, 3.6, 1.4), at * cf(0, 5.6, 0), color, NEON)
-	part(parent, "LampCap", v(2.4, 1.1, 2.4), at * cf(0, 8.2, 0), C.wallDark)
+	cyl(parent, "LampBase", 2.8, 0.6, at * cf(0, 0.3, 0), C.wallDark)
+	cyl(parent, "LampBase", 2, 0.8, at * cf(0, 0.9, 0), C.wallLight)
+	cyl(parent, "LampPole", 0.8, 5, at * cf(0, 3.4, 0), C.wallDark)
+	for _, y in { 2.2, 4.6 } do
+		cyl(parent, "LampBand", 1.05, 0.3, at * cf(0, y, 0), rgb(255, 205, 90), M.Metal, { ghost = true, noShadow = true })
+	end
+	cyl(parent, "LampCup", 2.2, 0.6, at * cf(0, 6, 0), C.wallDark)
+	cyl(parent, "LampGlow", 1.4, 2.4, at * cf(0, 7.4, 0), color, NEON)
+	cyl(parent, "LampGlass", 2, 2.5, at * cf(0, 7.4, 0), rgb(220, 240, 255), GLASS, { t = 0.65, ghost = true })
+	cyl(parent, "LampCap", 2.6, 0.5, at * cf(0, 8.8, 0), C.wallDark)
+	blob(parent, "LampTop", v(1.8, 1.2, 1.8), at * cf(0, 9.1, 0), C.wallLight, nil, { ghost = true, noShadow = true })
+end
+
+-- Отделка круглой площадки: борт, швы плит, огоньки по краю. gap — на каких углах огоньков нет (вход)
+local function dais(f, at, d, y, color, spokes: number?)
+	local r = d / 2
+	for i = 0, 23 do
+		-- борт из коротких плит
+		part(f, "DaisRim", v(r * 0.262, 0.35, 1.4), at * ang(0, i * 15, 0) * cf(0, y + 0.1, r - 0.9), if i % 2 == 0 then C.wallLight else C.wall, nil, { ghost = true, noShadow = true })
+	end
+	for i = 0, (spokes or 12) - 1 do
+		local c = at * ang(0, i * 360 / (spokes or 12), 0)
+		part(f, "DaisSeam", v(0.22, 0.06, r * 0.5), c * cf(0, y + 0.03, r * 0.68), C.wallLight, nil, { ghost = true, noShadow = true })
+		part(f, "DaisLight", v(1, 0.3, 0.5), c * ang(0, 180 / (spokes or 12), 0) * cf(0, y + 0.22, r - 0.9), color, NEON, { ghost = true })
+	end
+	local ring = 16
+	for i = 0, ring - 1 do
+		part(f, "DaisInner", v(r * 0.86 * math.pi / ring * 0.86, 0.07, 0.4), at * ang(0, i * 360 / ring, 0) * cf(0, y + 0.04, r * 0.43), color, NEON, { ghost = true })
+	end
 end
 
 -- Деталь, которую оживляет клиент (MapController). anim: spin, bob, blink, orbit
@@ -352,6 +457,18 @@ local function tower(f, at, w, d, h, color, title: string?)
 	part(f, "TowerVent", v(w * 0.3, 3.4, d * 0.35), at * cf(-w * 0.2, h + 2.8, 0), C.wallLight)
 	cyl(f, "TowerMast", 0.7, 12, at * cf(w * 0.25, h + 7, 0), C.wallDark)
 	moving(part(f, "TowerBeacon", v(1.6, 1.6, 1.6), at * cf(w * 0.25, h + 13, 0), C.red, NEON, { shape = "ball", ghost = true }), "blink", 1)
+	for _, s in { -1, 1 } do
+		-- простенки, кондиционеры и ниша подъезда
+		for _, x in { 0.17, 0.33 } do
+			part(f, "TowerRib", v(0.7, h - 9, 0.5), at * cf(s * w * x, h / 2 + 3.5, d / 2 + 0.1), C.wallDark, nil, { ghost = true, noShadow = true })
+		end
+		part(f, "TowerJamb", v(1.2, 7, 1.4), at * cf(s * 3.8, 3.6, d / 2 + 1.2), C.wallDark)
+		part(f, "TowerShop", v(w * 0.24, 3.6, 0.4), at * cf(s * w * 0.34, 4.6, d / 2 + 0.7), rgb(255, 226, 160), NEON, { ghost = true, t = 0.1 })
+		part(f, "TowerShopSill", v(w * 0.27, 0.5, 1), at * cf(s * w * 0.34, 2.6, d / 2 + 0.9), C.wallDark, nil, { ghost = true, noShadow = true })
+		part(f, "RoofEdge", v(0.8, 1.6, d + 2), at * cf(s * (w / 2 + 0.6), h + 1.6, 0), C.wallLight, nil, { noShadow = true })
+	end
+	part(f, "RoofEdge", v(w + 2, 1.6, 0.8), at * cf(0, h + 1.6, d / 2 + 0.6), C.wallLight, nil, { noShadow = true })
+	cyl(f, "RoofTank", w * 0.2, 4, at * cf(w * 0.05, h + 3, -d * 0.2), rgb(150, 156, 184), M.Metal, { noShadow = true })
 	part(f, "TowerDoor", v(6, 6, 0.5), at * cf(0, 3.4, d / 2 + 0.8), rgb(130, 220, 255), NEON)
 	part(f, "TowerDoorTop", v(9, 0.7, 3.4), at * cf(0, 7, d / 2 + 2), color, NEON, { ghost = true })
 	if title then
@@ -419,6 +536,26 @@ local function buildBase(parent, index, at: CFrame)
 		part(walls, "Gate", v(2, H, 2), at * cf(s * 12.6, 1 + H / 2, L / 2 - 0.5), C.wallDark)
 		accent(v(0.5, H - 3, 0.4), cf(s * 12.6, H / 2 + 0.5, L / 2 + 0.6))
 	end
+	for _, s in { -1, 1 } do
+		-- фасад: ребристый цоколь, стойки, фонари у входа, козырёк
+		for k = 0, 4 do
+			part(walls, "Rib", v(0.5, 2.6, 0.3), at * cf(s * (14.4 + k * 2.4), 2.4, L / 2 + 0.12), C.wallLight, nil, { ghost = true, noShadow = true })
+		end
+		part(walls, "Mullion", v(0.5, H - 5, 0.8), at * cf(s * 19, 4 + (H - 5) / 2, L / 2 - 0.5), C.wallDark, nil, { ghost = true, noShadow = true })
+		part(walls, "Sill", v(13.4, 0.5, 1.6), at * cf(s * 19, 4.1, L / 2 - 0.3), C.wallLight, nil, { ghost = true, noShadow = true })
+		part(walls, "GateFoot", v(2.8, 1.2, 2.8), at * cf(s * 12.6, 1.5, L / 2 - 0.5), C.wallLight)
+		part(walls, "GateHead", v(2.8, 1, 2.8), at * cf(s * 12.6, H - 1.4, L / 2 - 0.5), C.wallLight)
+		part(walls, "Sconce", v(0.9, 1.8, 0.7), at * cf(s * 14.6, 7.4, L / 2 + 0.3), rgb(255, 236, 180), NEON, { ghost = true })
+		for k = -2, 2 do
+			-- боковые стены снаружи: контрфорсы
+			part(walls, "Buttress", v(0.7, 3.4, 1.2), at * cf(s * (W / 2 + 0.2), 2.6, k * 13), C.wallLight, nil, { ghost = true, noShadow = true })
+		end
+	end
+	for k = -3, 3 do
+		part(walls, "BeamBolt", v(0.7, 0.7, 0.3), at * cf(k * 7.6, H + 0.2, L / 2 + 0.78), C.wallLight, M.Metal, { ghost = true, noShadow = true })
+		part(walls, "Mat", v(3, 0.08, 3), at * cf(k * 3.2, 1.05, L / 2 - 2.2), if k % 2 == 0 then rgb(255, 205, 60) else C.wallDark, nil, { ghost = true, noShadow = true })
+	end
+	part(walls, "Threshold", v(24, 0.7, 2.6), at * cf(0, 0.35, L / 2 + 1.2), C.wallLight)
 	part(walls, "WallBack", v(W, H, 1), at * cf(0, 1 + H / 2, -L / 2 + 0.5), C.wall)
 	part(walls, "Beam", v(W + 0.6, 2.4, 2.4), at * cf(0, H + 0.2, L / 2 - 0.5), C.wallDark)
 	part(walls, "BeamBack", v(W + 0.6, 2, 1.6), at * cf(0, H, -L / 2 + 0.5), C.wallDark)
@@ -608,6 +745,37 @@ local function buildHQ(map)
 		part(f, "Spire", v(7, 74, 7), at * cf(s * 28, 84, -18), C.wallLight)
 		part(f, "SpireGlow", v(3, 34, 0.6), at * cf(s * 28, 101, -14.3), C.cyan, NEON)
 	end
+	for _, s in { -1, 1 } do
+		for k = 0, 3 do
+			-- пилястры крыльев и карнизы окон
+			part(f, "Pilaster", v(2, 30, 1.6), at * cf(s * (24.6 + k * 13), 15, 24.4), C.wallLight)
+			part(f, "PilasterCap", v(3, 1.4, 2.6), at * cf(s * (24.6 + k * 13), 28.6, 24.4), C.wallDark, nil, { noShadow = true })
+		end
+		for k = 0, 2 do
+			local x = s * (31 + k * 13)
+			part(f, "WindowBar", v(0.5, 12, 0.5), at * cf(x, 11, 24.7), C.wallDark, nil, { ghost = true, noShadow = true })
+			part(f, "WindowBar", v(6, 0.5, 0.5), at * cf(x, 11, 24.7), C.wallDark, nil, { ghost = true, noShadow = true })
+			part(f, "WindowHood", v(8.4, 0.8, 1.8), at * cf(x, 18.2, 24.8), C.wallLight, nil, { ghost = true, noShadow = true })
+			part(f, "Window", v(6, 3, 0.6), at * cf(x, 25.4, 24.3), rgb(120, 220, 255), NEON)
+		end
+		for y = 6, 54, 8 do
+			part(f, "TowerCourse", v(9.6, 0.7, 9.6), at * cf(s * 27, y, 21), C.wall, nil, { noShadow = true })
+		end
+		for k = 0, 4 do
+			part(f, "UpperRib", v(1.2, 34, 1), at * cf(s * (16.6 + k * 4.9), 62, 5.4), C.wallLight, nil, { noShadow = true })
+		end
+		part(f, "RailTop", v(42, 0.5, 0.5), at * cf(s * 44, 35, 24), C.wallLight, M.Metal, { ghost = true, noShadow = true })
+		for k = 0, 6 do
+			part(f, "RailPost", v(0.4, 2.6, 0.4), at * cf(s * (24 + k * 6.6), 33.7, 24), C.wallLight, M.Metal, { ghost = true, noShadow = true })
+		end
+		for k = 0, 2 do
+			part(f, "EntryLight", v(0.6, 0.6, 3), at * cf(s * 9.4, 1.1, 14 - k * 9), C.cyan, NEON, { ghost = true })
+		end
+	end
+	for k = 0, 2 do
+		part(f, "Step", v(26 + k * 3, 0.9 - k * 0.3, 2), at * cf(0, 0.45 - k * 0.15, 29 + k * 2), C.wallLight)
+	end
+	part(f, "Carpet", v(10, 0.1, 40), at * cf(0, 0.96, 8), rgb(122, 60, 190), M.Fabric, { ghost = true, noShadow = true })
 	part(f, "Front", v(48, 26, 4), at * cf(0, 33, 22), C.wall)
 	part(f, "FrontBand", v(34, 2.4, 0.6), at * cf(0, 22.8, 24.5), C.cyan, NEON)
 	part(f, "Roof", v(48, 3, 48), at * cf(0, 46.5, -1), C.wallDark)
@@ -680,6 +848,23 @@ local function buildPlaza(map)
 	cyl(f, "Tube", 13, 17, at * cf(0, 13.3, 0), rgb(130, 225, 255), GLASS, { t = 0.65 })
 	cyl(f, "TubeCap", 15, 2, at * cf(0, 22.6, 0), C.wallDark)
 	part(f, "Dome", v(12, 12, 12), at * cf(0, 23, 0), rgb(130, 225, 255), NEON, { shape = "ball", t = 0.3 })
+	for i = 0, 7 do
+		-- рёбра колбы, кабели и пульты вокруг
+		local c = at * ang(0, i * 45 + 22.5, 0)
+		part(f, "TubeRib", v(0.7, 17.4, 0.7), c * cf(0, 13.4, 6.7), C.wallLight, M.Metal, { noShadow = true })
+		blob(f, "TubeFoot", v(2.4, 2.4, 3.4), c * cf(0, 5.2, 7.6), C.wallDark, nil, { ghost = true, noShadow = true })
+		part(f, "PlazaCable", v(0.8, 0.5, 9), c * cf(0, 1.5, 18), if i % 2 == 0 then C.cyan else C.purple, NEON, { ghost = true })
+		cyl(f, "PlazaPost", 2, 2.4, c * cf(0, 1.8, 23.2), C.wallLight)
+		part(f, "PlazaPostTop", v(1.5, 1.5, 1.5), c * cf(0, 3.4, 23.2), if i % 2 == 0 then C.cyan else C.purple, NEON, { shape = "ball", ghost = true })
+	end
+	for i = 0, 31 do
+		-- мостовая: два кольца плит
+		local c = at * ang(0, i * 11.25, 0)
+		part(f, "Paver", v(5.6, 0.12, 5), c * cf(0, 0.7, 37), if i % 2 == 0 then C.road else rgb(176, 174, 204), M.Concrete, { ghost = true, noShadow = true })
+		if i % 2 == 0 then
+			part(f, "Paver", v(8, 0.12, 4.4), c * cf(0, 0.7, 30.6), if i % 4 == 0 then rgb(176, 174, 204) else C.road, M.Concrete, { ghost = true, noShadow = true })
+		end
+	end
 	light(cyl(f, "TubeGlow", 13.4, 0.5, at * cf(0, 5, 0), C.cyan, NEON), C.cyan, 40, 1.5)
 	display(f, "VoidMonster", at * cf(0, 6, 0) * ang(0, 180, 0), 1.7)
 	for _, a in { 45, 135, 225, 315 } do
@@ -720,6 +905,35 @@ local function buildShop(map)
 		part(f, "CaseGlass", v(6, 7, 6), at * cf(x, 7, 0), rgb(200, 170, 255), GLASS, { t = 0.75 })
 		display(f, id, at * cf(x, 3.6, 0) * ang(0, 180, 0), 0.95)
 	end
+	-- доски пола, балки, полки с товаром, фонарики, ящики
+	for i = -7, 7 do
+		part(f, "Plank", v(0.18, 0.06, 29.6), at * cf(i * 4.2, 0.84, 0), rgb(160, 98, 58), nil, { ghost = true, noShadow = true })
+	end
+	for _, s in { -1, 1 } do
+		part(f, "RoofRidge", v(58, 1, 1.4), at * cf(0, 18.4, s * 11.4), C.wood)
+		part(f, "RoofBeam", v(64, 1.2, 1.2), at * cf(0, 14.6, s * 13), C.wood, nil, { noShadow = true })
+		for i = 0, 15 do
+			-- фестоны навеса
+			blob(f, "Scallop", v(4.1, 2.2, 0.5), at * cf(-30.75 + i * 4.1, 12.5, s * 20.8), if i % 2 == 0 then rgb(235, 60, 65) else C.white, nil, { ghost = true, noShadow = true })
+		end
+		for _, x in { -21, -7, 7, 21 } do
+			part(f, "LanternRod", v(0.15, 1.8, 0.15), at * cf(x, 13.2, s * 12), C.wallDark, nil, { ghost = true, noShadow = true })
+			blob(f, "Lantern", v(1.7, 2, 1.7), at * cf(x, 11.6, s * 12), rgb(255, 214, 120), NEON, { ghost = true })
+		end
+		for _, y in { 3.4, 6.2 } do
+			part(f, "Shelf", v(1.8, 0.35, 20), at * cf(s * 29.6, y, 0), rgb(190, 122, 74), nil, { ghost = true, noShadow = true })
+			for k = -3, 3 do
+				local color = ({ C.cyan, C.pink, C.green, C.yellow, C.purple })[(k + 3 + (if y > 4 then 2 else 0)) % 5 + 1]
+				cyl(f, "Jar", 1.1, 1.3, at * cf(s * 29.6, y + 0.85, k * 2.8), color, NEON, { ghost = true, t = 0.15 })
+				cyl(f, "JarLid", 0.8, 0.4, at * cf(s * 29.6, y + 1.7, k * 2.8), C.white, nil, { ghost = true, noShadow = true })
+			end
+		end
+		part(f, "Crate", v(3, 3, 3), at * cf(s * 34.4, 1.7, 9) * ang(0, s * 12, 0), rgb(188, 128, 76))
+		part(f, "Crate", v(2.4, 2.4, 2.4), at * cf(s * 34.6, 4.4, 9) * ang(0, s * 30, 0), rgb(206, 146, 92))
+	end
+	part(f, "CounterTrim", v(26.6, 0.4, 4.4), at * cf(0, 1.2, 0), rgb(255, 205, 80), M.Metal, { ghost = true, noShadow = true })
+	part(f, "Till", v(2.6, 1.6, 2), at * cf(11, 5.7, 0), C.wallDark)
+	part(f, "TillScreen", v(2, 0.8, 0.2), at * cf(11, 6, 1.05), C.green, NEON, { ghost = true })
 	panelPoint(f, at * cf(0, 3.5, 5.5), "Shop", "Specimen Shop")
 	panelPoint(f, at * cf(0, 3.5, -5.5), "Shop", "Specimen Shop")
 	tree(f, -41, 66, 0.8, 0.7)
@@ -736,6 +950,21 @@ local function buildLab(map)
 	local at = cf(-76, 0, -66) * ang(0, 25, 0)
 	cyl(f, "Disc", 56, 1.2, at * cf(0, 0.4, 0), C.wallDark)
 	cyl(f, "Glow", 58, 0.8, at * cf(0, 0.3, 0), C.purple, NEON)
+	dais(f, at, 56, 1, C.purple)
+	for _, s in { -1, 1 } do
+		-- стойки с кабелями и колбы
+		part(f, "BackPost", v(3, 18, 4.6), at * cf(s * 23, 8, -17), C.wallLight)
+		part(f, "BackPostGlow", v(0.8, 12, 0.3), at * cf(s * 23, 8.6, -14.6), C.pink, NEON, { ghost = true })
+		pipe(f, { at * cf(s * 14, 15.2, -6), at * cf(s * 14, 17.4, -6), at * cf(s * 14, 17.4, -14), at * cf(s * 22, 17.4, -16) }, 1, rgb(176, 110, 220))
+		computer(f, at * cf(s * 21, 1, 3) * ang(0, s * -60, 0), C.purple)
+		for k = 0, 2 do
+			cyl(f, "Flask", 1.5 - k * 0.2, 1.6 + k * 0.5, at * cf(s * (18.4 + k * 1.7), 1.9 + k * 0.25, -10), ({ C.green, C.cyan, C.pink })[k + 1], NEON, { ghost = true, t = 0.1 })
+			cyl(f, "FlaskNeck", 0.6, 1.2, at * cf(s * (18.4 + k * 1.7), 3.2 + k * 0.5, -10), C.white, GLASS, { ghost = true, t = 0.3 })
+		end
+	end
+	for k = -3, 3 do
+		part(f, "BackPanel", v(5.4, 9, 0.3), at * cf(k * 6.2, 7, -15.4), if k % 2 == 0 then C.wallDark else rgb(84, 70, 122), nil, { ghost = true, noShadow = true })
+	end
 	part(f, "Back", v(46, 14, 3), at * cf(0, 7.6, -17), C.wall)
 	part(f, "BackTop", v(48, 2, 4), at * cf(0, 15, -17), C.wallDark)
 	part(f, "BackGlow", v(46, 0.8, 0.4), at * cf(0, 13, -15.3), C.purple, NEON)
@@ -771,6 +1000,16 @@ local function buildEggs(map)
 	local at = cf(76, 0, -66) * ang(0, -25, 0)
 	cyl(f, "Disc", 60, 1.2, at * cf(0, 0.4, 0), C.wallDark)
 	cyl(f, "Glow", 62, 0.8, at * cf(0, 0.3, 0), C.yellow, NEON)
+	dais(f, at, 60, 1, C.yellow)
+	for k = -4, 4 do
+		-- стена-витрина: панели с силуэтами яиц
+		part(f, "BackPanel", v(5.2, 9, 0.3), at * cf(k * 5.9, 7, -17.4), if k % 2 == 0 then C.wallDark else rgb(92, 78, 110), nil, { ghost = true, noShadow = true })
+		blob(f, "EggMark", v(2.2, 2.9, 0.5), at * cf(k * 5.9, 7.2, -17.2), if k % 2 == 0 then rgb(255, 214, 110) else C.wallLight, if k % 2 == 0 then NEON else nil, { ghost = true, noShadow = true })
+	end
+	for _, s in { -1, 1 } do
+		cyl(f, "HeatPost", 1.2, 16, at * cf(s * 26, 8.6, -14), C.wallLight, M.Metal)
+		part(f, "HeatOrb", v(3, 3, 3), at * cf(s * 26, 17.4, -14), rgb(255, 170, 70), NEON, { shape = "ball", ghost = true })
+	end
 	part(f, "Back", v(54, 14, 3), at * cf(0, 7.6, -19), C.wall)
 	part(f, "BackTop", v(56, 2, 4), at * cf(0, 15, -19), C.yellow, NEON)
 	sign(f, "EggSign", 28, 7, at * cf(0, 20, -18), { { "EGGS", C.yellow } }, C.yellow)
@@ -784,6 +1023,14 @@ local function buildEggs(map)
 		cyl(f, "Nest", 9, 1.6, c * cf(0, 1.6, 0), C.wallLight)
 		cyl(f, "NestRing", 9.6, 0.5, c * cf(0, 2, 0), egg.color, NEON)
 		cyl(f, "NestTop", 6.4, 1.2, c * cf(0, 2.8, 0), C.wallDark)
+		for k = 0, 11 do
+			-- гнездо из соломы вокруг яйца
+			blob(f, "Straw", v(3, 0.9, 1), c * ang(0, k * 30, 0) * cf(0, 3.6 + (k % 3) * 0.16, 2.5) * ang(k % 2 * 14 - 7, 18, 8), if k % 2 == 0 then rgb(232, 190, 104) else rgb(206, 158, 78), nil, { ghost = true, noShadow = true })
+		end
+		for k = 0, 3 do
+			local q = c * ang(0, 45 + k * 90, 0)
+			blob(f, "NestClaw", v(0.9, 3.4, 1.2), q * cf(0, 2.4, 4.3) * ang(-16, 0, 0), C.wallLight, M.Metal, { ghost = true, noShadow = true })
+		end
 		local m = EggModel.build(egg, 7)
 		for _, p in m:GetChildren() do
 			p.CFrame = c * cf(0, 3.3, 0) * p.CFrame
@@ -799,10 +1046,24 @@ local function buildUpgrades(map)
 	part(f, "Floor", v(44, 1.4, 22), at * cf(0, 0.5, 0), C.wallDark)
 	part(f, "FloorGlow", v(45, 0.8, 23), at * cf(0, 0.4, 0), C.blue, NEON)
 	part(f, "Back", v(44, 11, 2), at * cf(0, 6.4, -10), C.wall)
+	for k = -5, 5 do
+		part(f, "BackPanel", v(3.4, 8, 0.3), at * cf(k * 3.9, 6, -8.9), if k % 2 == 0 then C.wallDark else rgb(62, 86, 116), nil, { ghost = true, noShadow = true })
+		part(f, "FloorSeam", v(0.16, 0.06, 21), at * cf(k * 4, 1.23, 0), C.wallLight, nil, { ghost = true, noShadow = true })
+	end
+	part(f, "BackTop", v(45, 1.2, 3), at * cf(0, 12.2, -10), C.wallDark)
+	part(f, "BackGlow", v(43, 0.5, 0.3), at * cf(0, 10.8, -8.8), C.green, NEON, { ghost = true })
+	for _, s in { -1, 1 } do
+		generator(f, at * cf(s * 19.4, 1.2, -5.4), C.green)
+	end
 	for i, c in { rgb(150, 255, 60), C.cyan, rgb(80, 255, 200) } do
 		local x = (i - 2) * 13
 		part(f, "Stand", v(8, 2, 8), at * cf(x, 2, -2), C.wallLight)
 		part(f, "StandGlow", v(8.4, 0.4, 8.4), at * cf(x, 3, -2), c, NEON)
+		for k = 0, 3 do
+			local q = at * cf(x, 0, -2) * ang(0, k * 90, 0)
+			part(f, "StandCorner", v(1.2, 2.6, 1.2), q * cf(3.7, 2.1, 3.7), C.wallDark, nil, { ghost = true, noShadow = true })
+			part(f, "StandLight", v(3, 0.4, 0.2), q * cf(0, 1.9, 4.05), c, NEON, { ghost = true })
+		end
 		part(f, "Holo", v(6, 6.5, 6), at * cf(x, 6.4, -2), c, GLASS, { t = 0.75, ghost = true })
 		part(f, "ArrowStem", v(1.4, 2.6, 0.8), at * cf(x, 5.2, -2), c, NEON, { ghost = true })
 		for _, s in { -1, 1 } do
@@ -853,6 +1114,23 @@ local function buildStealZone(map)
 	part(f, "Floor", v(52, 1, 40), at * cf(0, 0.35, 0), rgb(52, 48, 66))
 	part(f, "FloorGlow", v(53.4, 0.7, 41.4), at * cf(0, 0.3, 0), C.red, NEON)
 	part(f, "Back", v(40, 15, 2), at * cf(0, 8, -16), C.wallDark)
+	for k = -8, 8 do
+		-- чёрно-жёлтая кромка площадки
+		part(f, "Hazard", v(1.5, 0.08, 1.6), at * cf(k * 3, 0.9, 18.6) * ang(0, 28, 0), if k % 2 == 0 then C.yellow else C.black, nil, { ghost = true, noShadow = true })
+	end
+	for _, s in { -1, 1 } do
+		for k = 0, 2 do
+			-- лазерная сетка по бокам и решётка
+			part(f, "Laser", v(0.2, 0.2, 14), at * cf(s * 17.6, 3 + k * 2.6, -6), C.red, NEON, { ghost = true, t = 0.25 })
+			cyl(f, "Bar", 0.6, 13, at * cf(s * (12 + k * 1.8), 8, -13.6), rgb(150, 154, 178), M.Metal, { ghost = true, noShadow = true })
+		end
+		part(f, "Crate", v(3.2, 3.2, 3.2), at * cf(s * 22.4, 2.4, 11) * ang(0, s * 15, 0), rgb(96, 88, 104))
+		part(f, "CrateMark", v(3.3, 0.6, 3.3), at * cf(s * 22.4, 2.4, 11) * ang(0, s * 15, 0), C.red, NEON, { ghost = true })
+		moving(part(f, "Siren", v(2, 1.6, 2), at * cf(s * 18, 18.4, 0), C.red, NEON, { ghost = true }), "blink", 2)
+	end
+	for k = -4, 4 do
+		part(f, "RoofRib", v(0.8, 0.6, 20.4), at * cf(k * 5, 17.7, -8), C.wallDark, nil, { ghost = true, noShadow = true })
+	end
 	part(f, "BackGlow", v(32, 9, 0.4), at * cf(0, 8, -14.8), rgb(200, 30, 45), NEON)
 	part(f, "Roof", v(44, 2.4, 20), at * cf(0, 16.4, -8), C.black)
 	for _, s in { -1, 1 } do
@@ -873,6 +1151,7 @@ local function buildRebirthZone(map)
 	local at = cf(-118, 0, 222) * ang(0, 90, 0)
 	cyl(f, "Disc", 62, 1.2, at * cf(0, 0.4, 0), rgb(58, 34, 66))
 	cyl(f, "Glow", 64, 0.8, at * cf(0, 0.3, 0), C.pink, NEON)
+	dais(f, at, 62, 1, rgb(255, 200, 90))
 	cyl(f, "Step1", 34, 1, at * cf(0, 1.5, -4), rgb(92, 60, 108))
 	cyl(f, "Step2", 27, 1, at * cf(0, 2.4, -4), rgb(120, 78, 138))
 	cyl(f, "StepGlow", 28, 0.6, at * cf(0, 2.3, -4), rgb(255, 200, 90), NEON)
@@ -970,6 +1249,7 @@ local function buildEventZone(map)
 	cyl(f, "InnerA", 58.4, 1.1, at * cf(0, 0.33, 0), rgb(54, 52, 92))
 	cyl(f, "RingB", 26, 1.2, at * cf(0, 0.34, 0), C.yellow, NEON)
 	cyl(f, "InnerB", 24.6, 1.3, at * cf(0, 0.35, 0), C.black)
+	dais(f, at, 84, 0.8, C.cyan, 16)
 	-- центральный маяк событий
 	cyl(f, "BeaconBase", 9, 2, at * cf(0, 1.8, 0), C.wallLight)
 	cyl(f, "BeaconRing", 9.6, 0.5, at * cf(0, 2.4, 0), C.cyan, NEON)
@@ -1167,6 +1447,18 @@ local function buildTerrain(map)
 		part(hills, "Ledge", v(w * 0.72, h * 0.55, d + 7), at * cf(rng:NextNumber(-6, 6), h * 0.27 - 1, 0), tone:Lerp(C.black, 0.12), nil, { noShadow = true })
 		part(hills, "LedgeTop", v(w * 0.74, 1.6, d + 8.5), at * cf(0, h * 0.55 - 1, 0), C.grassDark, nil, { noShadow = true })
 		part(hills, "Top", v(w + 2, 4, d + 2), at * cf(0, h, 0), C.grassDark:Lerp(C.grass, rng:NextNumber()), nil, { noShadow = true })
+		if math.abs(x) < 262 and z > -240 and z < 345 then
+			-- ближний ряд: свисающая зелень, трещины-уступы
+			local face = if math.abs(x) > 215 then -math.sign(x) else 0
+			local out = if face ~= 0 then v(face, 0, 0) else v(0, 0, if z < 0 then 1 else -1)
+			local side = v(out.Z, 0, out.X)
+			for k = -1, 1, 2 do
+				local e = v(x, h + 0.6, z) + out * ((if face ~= 0 then w else d) / 2 + 0.4) + side * (k * 11 + rng:NextNumber(-6, 6))
+				blob(hills, "Moss", v(9, rng:NextNumber(5, 9), 9), cf(e), C.grassDark:Lerp(C.grass, 0.3 + k * 0.3), nil, { ghost = true, noShadow = true })
+				local q = v(x, h * rng:NextNumber(0.5, 0.85), z) + out * ((if face ~= 0 then w else d) / 2) + side * (k * 14)
+				part(hills, "Rock", v(9, h * 0.22, 7), cf(q) * ang(rng:NextNumber(-10, 10), rng:NextNumber(0, 60), rng:NextNumber(-8, 8)), tone:Lerp(C.white, 0.08), nil, { ghost = true, noShadow = true })
+			end
+		end
 		for _ = 1, trees do
 			tree(hills, x + rng:NextNumber(-w / 3, w / 3), z + rng:NextNumber(-d / 3, d / 3), rng:NextNumber(1.3, 2.2), h + 2, true)
 		end
@@ -1281,9 +1573,15 @@ local FLOWERS = { rgb(255, 95, 130), rgb(255, 215, 70), rgb(190, 110, 255), rgb(
 local DECOR = {
 	bush = { 3.2, function(f, at)
 		local g = rgb(58, 168, 70):Lerp(rgb(100, 210, 90), rng:NextNumber())
-		leaf(f, 4.4, at * cf(0, 1.4, 0), g)
-		leaf(f, 3.2, at * cf(2, 1, 0.6), g:Lerp(C.white, 0.1))
-		leaf(f, 2.8, at * cf(-1.8, 0.9, 0.8), g:Lerp(C.black, 0.12))
+		local quiet = { ghost = true, noShadow = true }
+		blob(f, "Leaves", v(4.8, 3.8, 4.4), at * cf(0, 1.4, 0), g, nil, { ghost = true, noShadow = true })
+		blob(f, "Leaves", v(3.6, 2.9, 3.4), at * cf(2, 1, 0.6), g:Lerp(C.white, 0.1), nil, { ghost = true, noShadow = true })
+		blob(f, "Leaves", v(3.2, 2.6, 3), at * cf(-1.8, 0.9, 0.8), g:Lerp(C.black, 0.12), nil, { ghost = true, noShadow = true })
+		blob(f, "Leaves", v(2.4, 1.8, 2.4), at * cf(0.3, 3, -0.2), g:Lerp(C.white, 0.2), nil, quiet)
+		local berry = FLOWERS[rng:NextInteger(1, #FLOWERS)]
+		for i = 0, 2 do
+			blob(f, "Berry", v(0.6, 0.6, 0.6), at * ang(0, i * 85, 0) * cf(0, 2 + i % 2 * 0.7, 1.9 - i % 2 * 0.3), berry, nil, { ghost = true, noShadow = true })
+		end
 	end },
 	flowers = { 2.4, function(f, at)
 		local color = FLOWERS[rng:NextInteger(1, #FLOWERS)]
@@ -1291,7 +1589,9 @@ local DECOR = {
 			local c = at * ang(0, i * 120 + rng:NextNumber(0, 50), 0) * cf(rng:NextNumber(0.6, 1.9), 0, 0)
 			local h = rng:NextNumber(1, 1.8)
 			part(f, "Stem", v(0.2, h, 0.2), c * cf(0, h / 2, 0), rgb(50, 150, 60), nil, { ghost = true, noShadow = true })
-			part(f, "Petals", v(1.1, 0.35, 1.1), c * cf(0, h, 0) * ang(12, i * 30, 0), color, nil, { ghost = true, noShadow = true })
+			local top = c * cf(0, h, 0) * ang(14, i * 30, 0)
+			blob(f, "Petals", v(1.5, 0.35, 1.5), top, color, nil, { ghost = true, noShadow = true })
+			blob(f, "Pollen", v(0.5, 0.45, 0.5), top * cf(0, 0.1, 0), rgb(255, 214, 80), nil, { ghost = true, noShadow = true })
 		end
 	end },
 	grass = { 1.6, function(f, at)
@@ -1303,8 +1603,9 @@ local DECOR = {
 		for i, h in { 2.4, 1.5, 1.1 } do
 			local c = at * ang(0, i * 120, 0) * cf(1.1, 0, 0)
 			cyl(f, "MushStem", h * 0.3, h, c * cf(0, h / 2, 0), rgb(250, 235, 215), nil, { ghost = true, noShadow = true })
-			cyl(f, "MushCap", h, h * 0.3, c * cf(0, h, 0), rgb(120, 90, 255), NEON, { ghost = true })
-			cyl(f, "MushTop", h * 0.6, h * 0.25, c * cf(0, h * 1.22, 0), rgb(170, 140, 255), nil, { ghost = true, noShadow = true })
+			blob(f, "MushCap", v(h * 1.15, h * 0.75, h * 1.15), c * cf(0, h * 1.02, 0), rgb(140, 104, 255), nil, { ghost = true })
+			cyl(f, "MushGlow", h * 1.02, h * 0.1, c * cf(0, h * 0.88, 0), rgb(200, 180, 255), NEON, { ghost = true })
+			blob(f, "MushDot", v(h * 0.3, h * 0.2, h * 0.3), c * cf(h * 0.2, h * 1.34, h * 0.1), C.white, nil, { ghost = true, noShadow = true })
 		end
 	end },
 	crystals = { 3, function(f, at)
@@ -1318,12 +1619,18 @@ local DECOR = {
 		for i = 0, 2 do
 			local c = at * ang(0, i * 120, 0) * cf(1.6, 0, 0)
 			cyl(f, "Barrel", 2.6, 3.6, c * cf(0, 1.8, 0), if i == 0 then rgb(245, 190, 40) else rgb(70, 78, 110))
-			cyl(f, "BarrelGlow", 2.75, 0.5, c * cf(0, 2.2, 0), rgb(130, 255, 80), NEON)
+			cyl(f, "BarrelGlow", 2.75, 0.5, c * cf(0, 1.8, 0), rgb(130, 255, 80), NEON)
+			for _, y in { 0.2, 3.4 } do
+				cyl(f, "BarrelRim", 2.8, 0.3, c * cf(0, y, 0), C.wallDark, nil, { ghost = true, noShadow = true })
+			end
 		end
 	end },
 	crates = { 3.6, function(f, at)
 		for i, c in { cf(-1.6, 1.6, 0), cf(1.8, 1.6, 0.4) * ang(0, 14, 0), cf(0, 4.7, 0.2) * ang(0, -9, 0) } do
 			part(f, "Crate", v(3.1, 3.1, 3.1), at * c, if i == 2 then rgb(90, 98, 138) else rgb(188, 128, 76))
+			for _, s in { -1, 1 } do
+				part(f, "CrateEdge", v(0.5, 3.24, 3.24), at * c * cf(s * 1.38, 0, 0), if i == 2 then C.wallDark else rgb(146, 94, 56), nil, { ghost = true, noShadow = true })
+			end
 			part(f, "CrateBand", v(3.25, 0.5, 3.25), at * c, if i == 2 then C.cyan else rgb(120, 76, 48), if i == 2 then NEON else nil)
 		end
 	end },
@@ -1354,10 +1661,14 @@ local function bench(f, at)
 end
 
 local function streetLamp(f, at, color)
-	cyl(f, "StreetBase", 2, 0.8, at * cf(0, 0.6, 0), C.wallDark)
-	cyl(f, "StreetPole", 0.7, 13, at * cf(0, 7, 0), C.wallDark)
-	part(f, "StreetArm", v(0.6, 0.6, 4), at * cf(0, 13.3, 1.6), C.wallDark, nil, { ghost = true })
-	part(f, "StreetBulb", v(1.6, 0.8, 2.4), at * cf(0, 12.9, 3), color, NEON, { ghost = true })
+	cyl(f, "StreetBase", 2.2, 0.8, at * cf(0, 0.6, 0), C.wallLight)
+	cyl(f, "StreetPole", 1, 3, at * cf(0, 2.2, 0), C.wallDark)
+	cyl(f, "StreetPole", 0.6, 11, at * cf(0, 8, 0), C.wallDark)
+	cyl(f, "StreetBand", 1.1, 0.35, at * cf(0, 3.8, 0), color, NEON, { ghost = true })
+	part(f, "StreetArm", v(0.5, 0.5, 2.6), at * cf(0, 13.6, 0.9) * ang(-24, 0, 0), C.wallDark, nil, { ghost = true })
+	part(f, "StreetArm", v(0.7, 0.4, 3), at * cf(0, 14.1, 3), C.wallDark, nil, { ghost = true })
+	blob(f, "StreetHood", v(2.4, 0.9, 3.4), at * cf(0, 13.9, 3.6), C.wallLight, nil, { ghost = true, noShadow = true })
+	blob(f, "StreetBulb", v(1.8, 0.8, 2.6), at * cf(0, 13.6, 3.6), color, NEON, { ghost = true })
 end
 
 local function buildDecor(map)

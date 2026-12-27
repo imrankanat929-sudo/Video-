@@ -4,6 +4,7 @@
 ]]
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
 
 local RANGE = 130
 
@@ -63,6 +64,12 @@ function MapController.start()
 	end)
 	for _, o in CollectionService:GetTagged("MapAnim") do
 		add(o)
+	end
+	-- телефон: самые мелкие украшения убираются только у этого игрока
+	if UserInputService.TouchEnabled and not UserInputService.MouseEnabled then
+		for _, o in CollectionService:GetTagged("Detail") do
+			o:Destroy()
+		end
 	end
 	RunService.RenderStepped:Connect(MapController.step)
 end
