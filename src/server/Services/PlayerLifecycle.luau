@@ -39,7 +39,8 @@ end
 
 function PlayerLifecycle.Start()
 	Players.PlayerAdded:Connect(onAdded)
-	Players.PlayerRemoving:Connect(onRemoving)
+	Players.PlayerRemoving:Connect(onRemoving);
+	(workspace :: any).Map.Start.HomePortal.HomePrompt.Triggered:Connect(S.CharacterService.goHome)
 	for _, player in Players:GetPlayers() do
 		task.spawn(onAdded, player)
 	end

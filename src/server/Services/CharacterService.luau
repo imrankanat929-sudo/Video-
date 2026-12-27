@@ -133,10 +133,29 @@ function CharacterService.onCharacter(player: Player, character: Model)
 	baton.Parent = player:WaitForChild("Backpack", 10)
 	-- после того как движок сам поставит персонажа на точку появления
 	task.wait()
+	-- первый раз за вход — стартовая площадь с инструкцией, потом всегда своя база
 	local at = S.BaseService.spawnCFrame(player)
+	if not player:GetAttribute("Arrived") then
+		player:SetAttribute("Arrived", true)
+		at = (workspace :: any).Map.Spawn.CFrame * CFrame.new(math.random(-4, 4), 3.5, math.random(-4, 4))
+	end
 	if at and character.Parent then
 		character:PivotTo(at)
 	end
+end
+
+-- Телепорт со стартовой площади. С украденным в руках нельзя: иначе это бесплатный побег
+function CharacterService.goHome(player: Player)
+	local at = S.BaseService.spawnCFrame(player)
+	local character = player.Character
+	if not at or not character or CharacterService.isStunned(player) then
+		return
+	end
+	if S.StealingService.isCarrying(player) then
+		S.Net.notify(player, "You can't teleport while stealing!", "error")
+		return
+	end
+	character:PivotTo(at)
 end
 
 function CharacterService.Init(services)

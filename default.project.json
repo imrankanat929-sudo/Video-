@@ -29,7 +29,19 @@
     },
     "SoundService": {
       "$className": "SoundService",
-      "$properties": { "RespectFilteringEnabled": true }
+      "$properties": { "RespectFilteringEnabled": true },
+      "CustomSounds": {
+        "$className": "Folder",
+        "drop": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "shake": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "crack": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "charge": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "burst": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "suspense": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "reveal": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "epic": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } },
+        "secret": { "$className": "Sound", "$properties": { "SoundId": "", "Volume": 0.7 } }
+      }
     },
     "Lighting": {
       "$className": "Lighting",

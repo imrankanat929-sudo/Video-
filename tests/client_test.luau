@@ -18,6 +18,8 @@ local function check(cond, label)
 end
 
 local phone = process.args[2] == "phone"
+-- «scene яйцо вид»: только кадры сцены открытия, 30 в секунду, и список звуков — для видео (tools/preview.mjs scene)
+local scene = process.args[2] == "scene"
 local sim = Sim.new({ viewport = if phone then roblox.Vector2.new(844, 354) else roblox.Vector2.new(1280, 720) })
 sim.mount("src/shared", "Shared", sim.service("ReplicatedStorage"))
 local server = sim.mount("src/server", "Server", sim.service("ServerScriptService"))
@@ -91,7 +93,7 @@ end
 local function partsOf(root)
 	local out = {}
 	for _, d in root:GetDescendants() do
-		if d:IsA("BasePart") and d.Transparency < 1 then
+		if d:IsA("BasePart") and d.Transparency < 1 and d.Name ~= "HumanoidRootPart" then
 			table.insert(out, partJson(d, world(d)))
 		end
 	end
@@ -139,6 +141,29 @@ local function shot(name)
 end
 
 ------------------------------------------------------------------ сценарий
+if scene then
+	sim.smooth = true
+	local Reveal = sim.loaded(client.UI.Reveal, cctx)
+	local Played = sim.loaded(client.Sounds, cctx)
+	local list, n = {}, 0
+	local play = Played.play
+	Played.play = function(name)
+		table.insert(list, { name = name, at = n / 30 })
+		play(name)
+	end
+	sim.exec(cctx, function()
+		Reveal.play({ id = process.args[4], egg = process.args[3], isNew = true })
+	end)
+	while n < 330 and (n < 5 or Reveal.playing) do
+		shot(string.format("%04d", n))
+		n += 1
+		frames(2)
+	end
+	fs.writeFile(outDir .. "/sounds.json", serde.encode("json", list))
+	print(n .. " frames")
+	process.exit(0)
+end
+
 print("• клиент: интерфейс")
 check(gui.Left.Money.Amount.Text == "$250", "money shown: " .. gui.Left.Money.Amount.Text)
 check(gui.Goal.Visible and gui.Goal:GetChildren()[4] ~= nil, "goal shown")
@@ -332,6 +357,31 @@ shot("carry")
 click(find(gui.CarryBanner, "Drop"))
 check(me:GetAttribute("Carrying") == nil, "drop from the UI")
 -- способности: каждая обязана отработать без ошибок и вернуть существо на платформу
+-- проводник: пока цель далеко, стрелки видны; рядом с ней гаснут
+do
+	local base = S.BaseService.of(me)
+	local State = sim.loaded(client.State, cctx)
+	local function lit()
+		local n = 0
+		for _, a in sim.workspace.Guide:GetChildren() do
+			n += if a.Transparency < 1 then 1 else 0
+		end
+		return n
+	end
+	State.goal = "Base"
+	me.Character:PivotTo(CFrame.new(0, 3, 160))
+	frames(5)
+	check(lit() > 6, "guide arrows are shown")
+	check(base.model.Origin.YourBase.Enabled, "own base is marked")
+	me.Character:PivotTo(S.BaseService.spawnCFrame(me))
+	frames(5)
+	check(not base.model.Origin.YourBase.Enabled, "marker hides at the base")
+	check(State.visited and State.goal ~= "Base", "arriving completes the first goal")
+	State.goal = "Base"
+	frames(5)
+	check(lit() == 0, "arrows hide at the target")
+end
+
 print("• клиент: способности и движение существ")
 local FXm = sim.loaded(client.SpecimenFX, cctx)
 local Models2 = sim.loaded(sim.service("ReplicatedStorage").Shared.SpecimenModels, cctx)

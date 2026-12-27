@@ -158,14 +158,16 @@ local function buildEvent()
 end
 
 -- Подсказка-цель ведёт новичка по всем механикам
+-- to — куда ведут стрелки (GuideController): Base или папка зоны на карте
 local GOALS = {
-	{ text = "Open the Shop and buy your first specimen", done = function(d) return next(d.index) ~= nil end },
-	{ text = "Step on the green pad in your base to collect cash", done = function(d) return (d.stats.earned or 0) > 0 end },
-	{ text = "Fill all your platforms with specimens", done = function(d) return #d.specimens >= d.pads or d.pads > 4 or d.rebirths > 0 end },
-	{ text = "Hatch an egg at the Egg zone", done = function(d) return (d.stats.hatched or 0) > 0 end },
-	{ text = "Unlock a 5th platform in your base", done = function(d) return d.pads > 4 end },
-	{ text = "Create a mutation in the Mutation Lab", done = function(d) return (d.stats.mutations or 0) > 0 end },
-	{ text = "Steal a specimen from another base or the Steal Zone", done = function(d) return (d.stats.steals or 0) > 0 end },
+	{ text = "Follow the arrows to your base", to = "Base", done = function(d) return State.visited or next(d.index) ~= nil end },
+	{ text = "Open the Shop and buy your first specimen", to = "Shop", done = function(d) return next(d.index) ~= nil end },
+	{ text = "Step on the green pad in your base to collect cash", to = "Base", done = function(d) return (d.stats.earned or 0) > 0 end },
+	{ text = "Fill all your platforms with specimens", to = "Shop", done = function(d) return #d.specimens >= d.pads or d.pads > 4 or d.rebirths > 0 end },
+	{ text = "Hatch an egg at the Egg zone", to = "Eggs", done = function(d) return (d.stats.hatched or 0) > 0 end },
+	{ text = "Unlock a 5th platform in your base", to = "Base", done = function(d) return d.pads > 4 end },
+	{ text = "Create a mutation in the Mutation Lab", to = "MutationLab", done = function(d) return (d.stats.mutations or 0) > 0 end },
+	{ text = "Steal a specimen from another base or the Steal Zone", to = "StealZone", done = function(d) return (d.stats.steals or 0) > 0 end },
 	{ text = "Earn enough money for your first Rebirth", done = function(d) return d.rebirths > 0 end },
 }
 
@@ -177,9 +179,11 @@ local function buildGoal()
 	local active, covered = false, false
 	State.onChange(function()
 		active = false
+		State.goal = nil
 		for _, goal in GOALS do
 			if not goal.done(State.data) then
 				text.Text = goal.text
+				State.goal = goal.to
 				active = true
 				break
 			end

@@ -11,6 +11,8 @@ local State = {
 	data = { specimens = {}, upgrades = {}, pads = 4, rebirths = 0, index = {}, mutation = nil, stats = {} } :: any,
 	loaded = false,
 	player = player,
+	goal = nil :: string?, -- куда ведёт текущая подсказка
+	visited = false, -- дошёл ли игрок до своей базы
 }
 
 local listeners: { () -> () } = {}
@@ -60,6 +62,13 @@ local function apply(snapshot)
 		-- полная длительность для полосы прогресса: во время события мутации короче
 		m.total = if before and math.abs(before.readyAt - m.readyAt) < 2 then before.total else m.remaining
 	end
+	for _, fn in listeners do
+		task.spawn(fn)
+	end
+end
+
+-- Повторить подписчикам: изменилось что-то кроме данных сервера
+function State.refresh()
 	for _, fn in listeners do
 		task.spawn(fn)
 	end

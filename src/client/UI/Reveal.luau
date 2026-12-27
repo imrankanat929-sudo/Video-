@@ -1,6 +1,7 @@
 --[[
-	Полноэкранная сцена получения существа: яйцо (или капсула мутации) падает, качается и трескается,
-	свечение перебирает цвета редкости, скорлупа разлетается, существо выпрыгивает и показывает своё особое движение.
+	Полноэкранная сцена получения существа: яйцо (или капсула мутации) падает на подставку, трескается изнутри,
+	свечение перебирает цвета редкости, скорлупа разлетается, на лучах растёт чёрный силуэт «кто там?»,
+	потом вспыхивают краски, сыплется конфетти и существо показывает своё особое движение.
 	Результат уже известен от сервера, здесь только зрелище. Касание ускоряет, второе — закрывает.
 ]]
 local Shared = game:GetService("ReplicatedStorage").Shared
@@ -135,83 +136,208 @@ function Reveal.play(options: any)
 		task.delay(time, r.Destroy, r)
 	end
 
+	-- тряска экрана: power затухает сама
+	local power = 0
+	local function shake()
+		power *= 0.86
+		center.Position = UDim2.new(0.5, math.random(-10, 10) / 10 * power, 0.5, math.random(-10, 10) / 10 * power)
+	end
+	-- лучи: широкие и узкие через один
+	local function makeRays(count: number, length: number, width: number, z: number): any
+		local f = make("Frame", { AnchorPoint = half, Position = middle, Size = UDim2.fromOffset(1, 1), BackgroundTransparency = 1, ZIndex = z, Parent = center })
+		for i = 1, count do
+			make("Frame", {
+				AnchorPoint = half, Size = UDim2.fromOffset(length, if i % 2 == 0 then width else width * 0.45), Rotation = i * 180 / count, BackgroundColor3 = C.white, BackgroundTransparency = 0.6, Parent = f,
+			}, { make("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }) })
+		end
+		return f
+	end
+	local function setRays(f: any, tint: Color3, clear: number, length: number?)
+		for _, r in f:GetChildren() do
+			r.BackgroundColor3 = tint
+			r.BackgroundTransparency = clear
+			if length then
+				r.Size = UDim2.fromOffset(length, r.Size.Y.Offset)
+			end
+		end
+	end
+
 	---------------------------------------------- яйцо
 	local egg = options.egg and Eggs.byId[options.egg] or CAPSULE
 	local shell = EggModel.build(egg, EGG)
 	local cracks = EggModel.cracks(shell, EGG, C.white)
-	local vp = Kit.viewport(shell, EGG, { AnchorPoint = half, Position = middle, Size = UDim2.fromOffset(420, 420), ZIndex = 3, Parent = center })
+	local stand = EggModel.stand(EGG, egg.spots)
+	local beams = makeRays(7, 10, 26, 2)
+	setRays(beams, C.white, 1)
+	local vp = Kit.viewport(shell, EGG, { AnchorPoint = half, Position = middle, Size = UDim2.fromOffset(580, 580), ZIndex = 3, Parent = center })
+	vp.CurrentCamera.FieldOfView = 41 -- шире обычного: в кадр входит подставка
+	stand.Parent = vp
 	local floor = CFrame.identity
+	local standAt = (stand.PrimaryPart :: BasePart).CFrame
 
-	-- упало сверху и отскочило
-	local landed = false
-	animate(0.75, true, function(t)
-		local lift = if t < 0.32 then (1 - (t / 0.32) ^ 2) * 9 else abs(sin((t - 0.32) / 0.43 * pi * 2)) * 0.9 * (1 - (t - 0.32) / 0.43)
-		if t >= 0.32 and not landed then
-			landed = true
-			Sounds.play("drop")
-			ripple(C.white, 360, 0.4)
+	-- подставка всплывает, яйцо падает на неё, пружинит и устраивается в соломе
+	local bounces = 0
+	animate(0.95, true, function(t)
+		local lift, tilt = 0, 0
+		if t < 0.34 then
+			lift = (1 - (t / 0.34) ^ 2) * 10
+			tilt = 0.25 * (1 - t / 0.34)
+		elseif t < 0.64 then
+			lift = sin((t - 0.34) / 0.3 * pi) * 1.3
+			tilt = sin((t - 0.34) / 0.3 * pi) * -0.12
+		elseif t < 0.8 then
+			lift = sin((t - 0.64) / 0.16 * pi) * 0.35
+		else
+			tilt = sin((t - 0.8) * 40) * 0.05 * (0.95 - t) / 0.15
 		end
-		EggModel.tilt(shell, floor, EGG, sin(t * 16) * 0.08, 0, lift)
+		local landings = if t >= 0.64 then 2 elseif t >= 0.34 then 1 else 0
+		if landings > bounces then
+			bounces = landings
+			if landings == 1 then
+				Sounds.play("drop")
+				power = 14
+				ripple(C.white, 420, 0.45)
+				sparks(10, { rgb(240, 200, 112), rgb(255, 235, 180) }, 12, false, false, 230)
+			end
+		end
+		stand:PivotTo(CFrame.new(0, -math.max(0, 1 - t / 0.25) ^ 2 * 5 - (if t > 0.34 then math.exp((0.34 - t) * 14) * 0.3 else 0), 0) * standAt)
+		EggModel.tilt(shell, floor, EGG, tilt, 0, lift)
+		shake()
 	end)
 
 	-- удары изнутри; каждый открывает часть трещины. Чем реже существо, тем дольше интрига
-	local knocks = 3 + math.min(order, 5)
+	local knocks = 3 + math.min(order, 4)
 	local shown = 0
 	local tint = RARITY_COLOR[1]
 	for i = 1, knocks do
-		Sounds.play("shake")
-		Sounds.play("crack")
 		local side = if i % 2 == 0 then 1 else -1
-		-- свечение поднимается по редкостям и останавливается на настоящей
-		tint = if i == knocks then color else RARITY_COLOR[math.clamp(math.ceil(i / knocks * order), 1, order)]
-		local upto = math.floor(i / knocks * #cracks)
-		for j = shown + 1, upto do
-			cracks[j].Transparency = 0
-		end
-		shown = upto
-		for _, p in cracks do
-			p.Color = tint:Lerp(C.white, 0.35)
-		end
-		sparks(5 + i, { egg.color, egg.spots, tint }, 14, false, false, 220)
-		local time = math.max(0.24, 0.46 - i * 0.035)
+		local time = math.max(0.3, 0.56 - i * 0.045)
+		local struck = false
 		animate(time, true, function(t)
 			local k = t / time
-			EggModel.tilt(shell, floor, EGG, side * (0.16 + i * 0.03) * sin(k * pi) + sin(k * 40) * 0.02 * i / knocks, 0, abs(sin(k * pi)) * 0.12 * i)
-			setGlow(tint, 0.2 + i / knocks * 0.5 + sin(k * pi) * 0.2)
+			-- замер, качнулся: удар приходится на 25% участка
+			if k > 0.25 and not struck then
+				struck = true
+				Sounds.play("shake")
+				Sounds.play("crack")
+				power = 5 + i * 2
+				-- свечение поднимается по редкостям и останавливается на настоящей
+				tint = if i == knocks then color else RARITY_COLOR[math.clamp(math.ceil(i / knocks * order), 1, order)]
+				local upto = math.floor(i / knocks * #cracks)
+				for j = shown + 1, upto do
+					cracks[j].Transparency = 0
+				end
+				shown = upto
+				for _, p in cracks do
+					p.Color = tint:Lerp(C.white, 0.35)
+				end
+				sparks(6 + i, { egg.color, egg.spots, tint }, 15, false, false, 240)
+			end
+			local hit = if k > 0.25 then math.exp(-(k - 0.25) * 5) * sin((k - 0.25) * 17) else -k * 0.6
+			EggModel.tilt(shell, floor, EGG, side * hit * (0.2 + i * 0.03), side * hit * 0.25, math.max(0, hit) * 0.16 * i)
+			setGlow(tint, 0.15 + i / knocks * 0.5 + math.max(0, hit) * 0.3)
+			shake()
 		end)
 	end
-	-- затихло и набирает силу
+	-- поднялось, закрутилось и раскалилось; из трещин бьют лучи
 	if alive then
 		Sounds.play("charge")
 	end
-	animate(0.6, true, function(t)
-		local k = t / 0.6
-		EggModel.tilt(shell, floor, EGG, sin(t * 70) * 0.05 * k, 0, 0)
-		vp.Size = UDim2.fromOffset(420 + 50 * k * k, 420 + 50 * k * k)
+	animate(0.85, true, function(t)
+		local k = t / 0.85
+		EggModel.tilt(shell, floor, EGG, sin(t * 75) * 0.045 * k, k * k * k * pi * 2.5, k * k * EGG * 0.12)
+		EggModel.heat(shell, k, tint:Lerp(C.white, k * 0.55))
+		setRays(beams, tint:Lerp(C.white, 0.4), 1 - k * 0.75, 120 + 620 * k)
+		beams.Rotation = t * 50
 		setGlow(tint:Lerp(C.white, k * 0.6), 0.7 + k * 0.5)
-		glow.Size = UDim2.fromOffset(300 + 170 * k, 300 + 170 * k)
+		glow.Size = UDim2.fromOffset(300 + 190 * k, 300 + 190 * k)
+		power = 6 * k
+		shake()
 	end)
 
 	---------------------------------------------- вылупилось
-	local rays = make("Frame", { AnchorPoint = half, Position = middle, Size = UDim2.fromOffset(1, 1), BackgroundTransparency = 1, Parent = center })
-	for i = 1, 8 do
-		make("Frame", {
-			AnchorPoint = half, Size = UDim2.fromOffset(620, 34), Rotation = i * 22.5, BackgroundColor3 = color, BackgroundTransparency = 0.72, Parent = rays,
-		}, { make("UIGradient", { Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0), NumberSequenceKeypoint.new(1, 1) }) }) })
+	local flash = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, BackgroundTransparency = 1, ZIndex = 5, Parent = screen })
+	local function blink(time: number)
+		flash.BackgroundTransparency = 0.12
+		Kit.tween(flash, time, { BackgroundTransparency = 1 })
 	end
-	local flash = make("Frame", { Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.white, ZIndex = 5, Parent = screen })
-	Kit.tween(flash, 0.45, { BackgroundTransparency = 1 })
-	setGlow(color, 0.8)
+	blink(0.4)
+	beams:Destroy()
 	shell.Parent = nil
 	shell:Destroy()
 	local shards = EggModel.shards(egg, EGG, vp)
 	Sounds.play("burst")
-	Sounds.play(if order >= 7 then "secret" elseif order >= 5 then "epic" else "reveal")
-	ripple(color, 620, 0.7)
-	sparks(14 + order * 3, { color, C.white, egg.color }, 20, false, false, 330)
+	power = 26
+	ripple(tint:Lerp(C.white, 0.5), 620, 0.7)
+	sparks(16, { C.white, egg.color, egg.spots }, 20, false, false, 330)
 
-	local icon = Kit.specimenIcon(options.id, options.trait, { AnchorPoint = half, Position = middle, Size = UDim2.fromOffset(60, 60), ZIndex = 2, Parent = center })
-	Kit.tween(icon, 0.5, { Size = UDim2.fromOffset(420, 420) }, Enum.EasingStyle.Back)
+	local rays = makeRays(10, 760, 54, 1)
+	local icon = Kit.specimenIcon(options.id, options.trait, { AnchorPoint = half, Position = middle, Size = UDim2.fromOffset(60, 60), ZIndex = 2, ImageColor3 = Color3.new(0, 0, 0), Parent = center })
+	local model = icon:FindFirstChildOfClass("Model")
+	local rig = Poses.rig(model, true)
+	local height = model:GetAttribute("Height") :: number
+	local ability = Abilities[options.id]
+	local special = SPARKS[ability] or { colors = { color, C.white }, size = 18 }
+
+	-- общая поза: t — время после взрыва, k — ход особого движения
+	local function pose(t: number, k: number, lift: number, turn: number)
+		if shards and t < 0.8 then
+			EggModel.fly(shards, t, floor, EGG)
+			stand:PivotTo(CFrame.new(0, -t * t * 14, 0) * standAt)
+		elseif shards then
+			shards = nil :: any
+			vp:Destroy()
+		end
+		rig.root.CFrame = CFrame.new(0, lift, 0) * CFrame.Angles(0, turn, 0) * Poses.body(rig, t, 0, k)
+		Poses.apply(rig, t, 0, k, CFrame.Angles(sin(t * 1.3) * 0.07, sin(t * 0.9) * 0.2, 0))
+		rays.Rotation = t * 25
+		shake()
+	end
+
+	-- «Кто там?»: чёрный силуэт на лучах растёт толчками под удары барабана
+	local HOLD = 1.25
+	local guess = Kit.text({ Text = "WHO'S THAT?", TextColor3 = C.white, TextSize = 44, Stroke = 4, Size = UDim2.new(1, 0, 0, 56), Position = UDim2.fromOffset(0, 440), ZIndex = 4, Parent = center })
+	local drum = false
+	animate(HOLD, true, function(t)
+		if t > 0.1 and not drum then
+			drum = true
+			Sounds.play("suspense")
+		end
+		local size = 0
+		for i, at in { 0.1, 0.45, 0.8 } do
+			size += outBack((t - at) / 0.28) * 0.29 * (if t > at then 1 else 0)
+		end
+		icon.Size = UDim2.fromOffset(60 + 380 * size, 60 + 380 * size)
+		setRays(rays, tint, 0.72)
+		setGlow(tint, 0.6 + size * 0.5)
+		guess.Rotation = sin(t * 14) * 2
+		pose(t, 0, 0, sin(t * 6) * 0.12)
+	end)
+	guess:Destroy()
+
+	-- краски, салют, имя
+	icon.ImageColor3 = C.white
+	if alive then
+		blink(0.35)
+		Sounds.play(if order >= 7 then "secret" elseif order >= 5 then "epic" else "reveal")
+	end
+	power = 16
+	setRays(rays, color, 0.62)
+	ripple(color, 680, 0.8)
+	ripple(C.white, 460, 0.6)
+	sparks(16 + order * 3, { color, C.white, egg.color }, 22, false, false, 350)
+	-- конфетти: чем реже, тем гуще
+	for i = 1, 14 + order * 5 do
+		local x = math.random()
+		local d = math.random(9, 18)
+		local paper = make("Frame", {
+			AnchorPoint = half, Position = UDim2.new(x, 0, -0.05, 0), Size = UDim2.fromOffset(d, d * 0.55), Rotation = math.random(0, 180), ZIndex = 2,
+			BackgroundColor3 = ({ color, C.yellow, C.white, egg.color, egg.spots })[i % 5 + 1], Parent = screen,
+		})
+		local time = 1.8 + math.random() * 1.6
+		Kit.tween(paper, time, { Position = UDim2.new(x + math.random() * 0.16 - 0.08, 0, 1.08, 0), Rotation = math.random(-700, 700) }, Enum.EasingStyle.Linear)
+		task.delay(time, paper.Destroy, paper)
+	end
 	if options.isNew then
 		local new = Kit.text({ Text = "NEW!", TextColor3 = C.yellow, TextSize = 44, Stroke = 4, Rotation = -40, Size = UDim2.fromOffset(150, 60), Position = UDim2.fromOffset(60, 40), ZIndex = 4, Parent = center })
 		Kit.tween(new, 0.6, { Rotation = -12 }, Enum.EasingStyle.Back)
@@ -231,22 +357,11 @@ function Reveal.play(options: any)
 	line(sub, color, 30, 3, 464, 36)
 	line(`Base income +{Format.money(info.income * (if trait then trait.mult else 1))}/s   (tap to continue)`, C.dim, 20, nil, 506, 26)
 
-	-- выпрыгнуло, поздоровалось, показало особое движение; дальше стоит и поворачивается
-	local model = icon:FindFirstChildOfClass("Model")
-	local rig = Poses.rig(model, true)
-	local height = model:GetAttribute("Height") :: number
-	local ability = Abilities[options.id]
-	local special = SPARKS[ability] or { colors = { color, C.white }, size = 18 }
-	local START, LENGTH = 0.75, 2.4
+	-- подпрыгнуло, поздоровалось, показало особое движение; дальше стоит и поворачивается
+	local START, LENGTH = 0.8, 2.4
 	local cue, spoke, popped = false, false, false
 	animate(6.5, false, function(t)
-		ready = t > 0.6
-		if shards and t < 0.8 then
-			EggModel.fly(shards, t, floor, EGG)
-		elseif shards then
-			shards = nil :: any
-			vp:Destroy()
-		end
+		ready = t > 0.5
 		local k = (t - START) / LENGTH
 		if k > 0 and not cue then
 			cue = true
@@ -254,12 +369,13 @@ function Reveal.play(options: any)
 				Sounds.play(ability)
 			end
 		end
-		if t > 0.35 and not spoke then
+		if t > 0.3 and not spoke then
 			spoke = true
 			Sounds.play(Sounds.voice(options.id))
 		end
 		if k > 0.48 and not popped then
 			popped = true
+			power = 8
 			ripple(special.colors[1], 560, 0.6)
 			for i = 0, 2 do
 				task.delay(i * 0.14, function()
@@ -272,15 +388,10 @@ function Reveal.play(options: any)
 		if k < 0 or k > 1 then
 			k = 0
 		end
-		local lift, turn = (1 - outBack(t / 0.5)) * -height * 0.35 + sin(math.clamp((t - 0.1) / 0.5, 0, 1) * pi) * height * 0.16, sin(t * 1.5) * 0.35
-		if not rig.custom and k > 0 then
-			-- у обычных видов особое движение — прыжок с оборотом
-			lift += sin(math.clamp(k * 2.4 - 0.7, 0, 1) * pi) * height * 0.16
-			turn += math.clamp(k * 2.4 - 0.7, 0, 1) * pi * 2
-		end
-		rig.root.CFrame = CFrame.new(0, lift, 0) * CFrame.Angles(0, turn, 0) * Poses.body(rig, t, 0, k)
-		Poses.apply(rig, t, 0, k, CFrame.Angles(sin(t * 1.3) * 0.07, sin(t * 0.9) * 0.2, 0))
-		rays.Rotation = t * 25
+		local hop = sin(math.clamp(t / 0.45, 0, 1) * pi)
+		icon.Size = UDim2.fromOffset(440 + 46 * hop, 440 + 46 * hop)
+		-- вышло из силуэта с полным оборотом
+		pose(HOLD + t, k, hop * height * 0.14, (1 - (1 - math.clamp(t / 0.6, 0, 1)) ^ 3) * pi * 2 + sin(t * 1.5) * 0.35)
 		setGlow(color, 0.65 + sin(t * 3) * 0.15)
 	end)
 	finish()

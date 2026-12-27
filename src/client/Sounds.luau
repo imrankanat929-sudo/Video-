@@ -48,14 +48,17 @@ local LIBRARY: { [string]: any } = {
 	swing = { id = SLASH, volume = 0.5, notes = { { 0, 1 } } },
 	hit = { id = LUNGE, volume = 0.6, notes = { { 0, 1.1 }, { 0, 1.3, nil, 0.4, LAND, 0.6 } } },
 	---------------------------------------------- яйцо
-	drop = { id = LAND, volume = 0.8, notes = { { 0, 0.8 }, { 0.17, 1.1, nil, nil, nil, 0.35 } } },
-	shake = { id = CLICK, volume = 0.6, notes = { { 0, 0.6 }, { 0.05, 0.8 } } },
-	crack = { id = SNAP, volume = 0.6, notes = { { 0, 0.9 }, { 0.04, 1.3 }, { 0.02, 0.7, nil, nil, CLICK, 0.6 } } },
-	charge = { id = PING, volume = 0.4, fx = { reverb = 0.4 }, notes = { { 0, 0.5, 2.4, 0.7 }, { 0, 0.6, 2, 0.7, WIND, 0.35 } } },
-	burst = { id = BOOM, volume = 0.45, notes = { { 0, 1.5, nil, 0.8 }, { 0, 1.1, nil, nil, SNAP, 0.6 }, { 0.03, 1.5, nil, nil, SNAP, 0.5 } } },
-	reveal = { id = PING, volume = 0.5, notes = { { 0, 1 }, { 0.09, 1.25 }, { 0.18, 1.5 }, { 0.27, 2 }, { 0.42, 2 } } },
-	epic = { id = PING, volume = 0.6, fx = { reverb = 0.5 }, notes = { { 0, 0.75 }, { 0.1, 1 }, { 0.2, 1.25 }, { 0.3, 1.5 }, { 0.4, 1.87 }, { 0.5, 2.25 }, { 0.65, 3 } } },
-	secret = { id = PING, volume = 0.65, fx = { reverb = 0.9 }, notes = { { 0, 0.4, 0.3, 1.2 }, { 0, 0.4, nil, 2, BOOM, 0.7 }, { 0.3, 0.6 }, { 0.45, 0.71 }, { 0.6, 0.9 }, { 0.75, 1.2 }, { 0.9, 1.42 }, { 1.05, 1.8 }, { 1.2, 2.4 }, { 1.2, 1.2 } } },
+	-- Без электронного писка: дерево, скорлупа, воздух и приглушённые колокольчики.
+	-- Лучший вариант — свои записи из папки sounds/ (см. CustomSounds ниже), это замена на случай, если их нет.
+	drop = { id = LAND, volume = 0.9, notes = { { 0, 0.62 }, { 0.3, 0.85, nil, nil, nil, 0.35 } } },
+	shake = { id = LAND, volume = 0.55, fx = { soft = 0.3 }, notes = { { 0, 1.7, nil, 0.15 }, { 0.09, 2, nil, 0.12, nil, 0.3 } } },
+	crack = { id = SNAP, volume = 0.5, notes = { { 0, 0.75 }, { 0.05, 1.05, nil, nil, nil, 0.3 }, { 0.11, 1.4, nil, nil, nil, 0.18 } } },
+	charge = { id = WIND, volume = 0.45, fx = { reverb = 0.5 }, notes = { { 0, 0.7, 1.7, 0.8 }, { 0.1, 0.8, 1.9, 0.7, SWIM, 0.15 } } },
+	burst = { id = SNAP, volume = 0.7, fx = { reverb = 0.25 }, notes = { { 0, 0.55 }, { 0.02, 0.8 }, { 0.07, 1.15, nil, nil, nil, 0.4 }, { 0.12, 1.5, nil, nil, nil, 0.25 }, { 0, 0.5, nil, nil, LAND, 0.9 }, { 0, 1.5, 0.7, 0.4, WIND, 0.4 } } },
+	suspense = { id = LAND, volume = 0.8, fx = { reverb = 0.5 }, notes = { { 0, 0.45 }, { 0.35, 0.5 }, { 0.7, 0.56 }, { 0, 0.5, 0.9, 1.1, WIND, 0.2 } } },
+	reveal = { id = PING, volume = 0.22, fx = { reverb = 0.8, soft = 1 }, notes = { { 0, 0.75 }, { 0.09, 0.94 }, { 0.18, 1.12 }, { 0.3, 1.5 }, { 0, 1.2, nil, nil, JUMP, 0.35 } } },
+	epic = { id = PING, volume = 0.26, fx = { reverb = 1, soft = 1 }, notes = { { 0, 0.5 }, { 0, 0.75 }, { 0.12, 0.94 }, { 0.24, 1.12 }, { 0.36, 1.5 }, { 0.55, 0.75 }, { 0.55, 1.12 }, { 0.55, 1.88 }, { 0.55, 0.6, nil, nil, LAND, 0.7 } } },
+	secret = { id = PING, volume = 0.28, fx = { reverb = 1, soft = 1 }, notes = { { 0, 0.42 }, { 0, 0.5 }, { 0.25, 0.63 }, { 0.5, 0.75 }, { 0.75, 1 }, { 1, 0.5 }, { 1, 0.75 }, { 1, 1.26 }, { 1, 1.5 }, { 0, 0.5, nil, nil, LAND, 0.9 }, { 1, 0.6, nil, 1.6, BOOM, 0.35 } } },
 	---------------------------------------------- способности (имена как в SpecimenFX.kinds)
 	electric = { id = PING, volume = 0.4, fx = { distort = 0.7, tremolo = 1 }, notes = { { 0, 2.6, 0.7, 0.35 }, { 0.16, 3, 0.8, 0.3 }, { 0.3, 2.2, 0.5, 0.3 } } },
 	fire = { id = WIND, volume = 0.6, fx = { distort = 0.3 }, notes = { { 0.2, 0.7, 1.1, 1.1 }, { 0.2, 0.8, nil, 0.8, BOOM, 0.25 } } },
@@ -103,6 +106,10 @@ local EFFECTS: { [string]: { any } } = {
 	tremolo = { "TremoloSoundEffect", function(e, k)
 		e.Depth, e.Duty, e.Frequency = k, 0.5, 18
 	end },
+	-- срезает верхние частоты: резкий сигнал становится мягким, как маримба
+	soft = { "EqualizerSoundEffect", function(e, k)
+		e.HighGain, e.MidGain, e.LowGain = -40 * k, -6 * k, 3
+	end },
 	chorus = { "ChorusSoundEffect", function(e, k)
 		e.Depth, e.Mix, e.Rate = 0.4 * k, 0.5 * k, 2
 	end },
@@ -114,7 +121,17 @@ local Sounds = { library = LIBRARY }
 local missing: { [string]: boolean } = {}
 task.spawn(function()
 	local list = {}
+	local files = {}
 	for id in BACKUP do
+		files[id] = true
+	end
+	local own = SoundService:FindFirstChild("CustomSounds")
+	for _, s in own and own:GetChildren() or {} do
+		if s:IsA("Sound") and s.SoundId ~= "" then
+			files[s.SoundId] = true
+		end
+	end
+	for id in files do
 		-- именно объекты Sound: строку Roblox может принять за картинку
 		local probe = Instance.new("Sound")
 		probe.SoundId = id
@@ -164,7 +181,30 @@ local function note(s: any, n: any, parent: Instance, near: boolean)
 	task.delay(if length then length + 0.2 else 3, sound.Destroy, sound)
 end
 
+--[[ Свои звуки: SoundService/CustomSounds, имя объекта Sound = имя звука в LIBRARY.
+	Если там вписан SoundId и он загрузился, играет он; иначе — набор из встроенных файлов. ]]
+local function custom(name: string, parent: Instance, near: boolean): boolean
+	local own = SoundService:FindFirstChild("CustomSounds")
+	local source = own and own:FindFirstChild(name) :: Sound?
+	if not source or source.SoundId == "" or missing[source.SoundId] then
+		return false
+	end
+	local sound = source:Clone()
+	if near then
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMinDistance = 10
+		sound.RollOffMaxDistance = 70
+	end
+	sound.Parent = parent
+	sound:Play()
+	task.delay(6, sound.Destroy, sound)
+	return true
+end
+
 function Sounds.play(name: string)
+	if custom(name, SoundService, false) then
+		return
+	end
 	local s = LIBRARY[name]
 	for _, n in s.notes do
 		task.delay(n[1], note, s, n, SoundService, false)
@@ -177,6 +217,10 @@ function Sounds.at(name: string, position: Vector3)
 	local point = Instance.new("Attachment")
 	point.WorldPosition = position
 	point.Parent = workspace.Terrain
+	if custom(name, point, true) then
+		task.delay(6, point.Destroy, point)
+		return
+	end
 	for _, n in s.notes do
 		last = math.max(last, n[1])
 		task.delay(n[1], note, s, n, point, true)

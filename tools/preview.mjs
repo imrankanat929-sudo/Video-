@@ -56,7 +56,7 @@ function draw(n,P,acc,el){if(!Array.isArray(n.ch))n.ch=[];if(!n.size)return;cons
  if(G){const cw=G.cell[1]*A+G.cell[0]*I.w,ch=G.cell[3]*A,p=G.pad[1]*A,k=Math.max(1,Math.floor((I.w+p)/(cw+p)+.001));kids.forEach((c,i)=>{const s=c.ch.find(q=>q.cls=="UIScale")?.scale??1;c.forced={x:pad.l*A+(i%k)*(cw+p),y:pad.tp*A+Math.floor(i/k)*(ch+p),w:cw*s,h:ch*s}})}
  if(L){const H=L.dir=="Horizontal";const sz=c=>[(I.w*c.size[0]+c.size[1]*A),(h*c.size[2]+c.size[3]*A)];let tot=kids.reduce((q,c)=>q+sz(c)[H?0:1]+L.padding*A,-L.padding*A),o=H&&L.ha=="Center"?(w-tot)/2:0;for(const c of kids){const[a,b]=sz(c);c.forced=H?{x:o,y:0,w:a,h:b}:{x:L.ha=="Center"?(w-a)/2:0,y:o,w:a,h:b};o+=(H?a:b)+L.padding*A}}
  for(const c of kids)draw(c,{w,h},A,d);el.append(d)}
-window.ui=async(name,w,h,bg)=>{const j=await(await fetch("/out/ui_"+name+".json")).json();document.body.innerHTML="";const s=document.createElement("div");s.style.cssText="position:relative;width:"+w+"px;height:"+h+"px;overflow:hidden;background:#7cc4ff "+(bg?"url("+bg+") center/cover":"");document.body.append(s);const L=document.createElement("div");L.style.cssText="position:absolute;left:0;top:0;width:100%;height:100%";s.append(L);for(const c of j.ch)draw(c,{w,h},1,L);await new Promise(r=>setTimeout(r,150))};
+window.ui=async(name,w,h,bg)=>{const j=await(await fetch("/out/ui_"+name+".json")).json();document.body.innerHTML="";const s=document.createElement("div");s.style.cssText="position:relative;width:"+w+"px;height:"+h+"px;overflow:hidden;background:#7cc4ff "+(bg?"url("+bg+") center/cover":"");document.body.append(s);const L=document.createElement("div");L.style.cssText="position:absolute;left:0;top:0;width:100%;height:100%";s.append(L);for(const c of j.ch)draw(c,{w,h},1,L);await new Promise(r=>setTimeout(r,window.FAST??150))};
 window.ready=true;</script>`;
 const server = http.createServer((q, r) => {
   const u = decodeURIComponent(q.url.split("?")[0]);
@@ -105,6 +105,17 @@ if (!only || only === "ui") {
     const name = f.slice(3, -5);
     await page.evaluate(([n, w, h]) => ui(n, w, h, "/out/world_hero.png"), [name, size.width, size.height]);
     await page.screenshot({ path: `${out}/ui_${name}.png` });
+  }
+}
+if (only === "scene") {
+  // кадры сцены яйца: preview.mjs <папка> scene <фон.png> <номер потока> <потоков>
+  const [bg, k, n] = [process.argv[4], +process.argv[5], +process.argv[6]];
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await page.evaluate("window.FAST=20");
+  const files = fs.readdirSync(out).filter((f) => /^ui_\d+\.json$/.test(f)).sort();
+  for (let i = k; i < files.length; i += n) {
+    await page.evaluate(([f, bg]) => ui(f, 1280, 720, bg), [files[i].slice(3, -5), "/out/" + bg]);
+    await page.screenshot({ path: `${out}/f_${files[i].slice(3, -5)}.jpg`, quality: 93, type: "jpeg" });
   }
 }
 await browser.close();

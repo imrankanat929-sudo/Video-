@@ -602,6 +602,28 @@ function Sim.new(options: any?)
 		end
 		local tween = { Completed = signal() }
 		function tween.Play()
+			if sim.smooth then
+				-- для видео: честные промежуточные значения
+				local from, began = {}, sim.time
+				for k in goal do
+					from[k] = o[k]
+				end
+				task.spawn(function()
+					while not raw[o].destroyed do
+						local x = math.min(1, (sim.time - began) / math.max(info.Time, 1e-3))
+						local y = x - 1
+						local e = if info.Style == "Linear" then x elseif info.Style == "Back" then 1 + 2.7 * y * y * y + 1.7 * y * y else 1 - y * y
+						for k, v in goal do
+							o[k] = if type(v) == "number" then from[k] + (v - from[k]) * e else (from[k] :: any):Lerp(v, e)
+						end
+						if x >= 1 then
+							break
+						end
+						task.wait(1 / 60)
+					end
+				end)
+				return
+			end
 			task.delay(info.Time, function()
 				if not raw[o].destroyed then
 					for k, v in goal do
@@ -724,7 +746,7 @@ function Sim.new(options: any?)
 			return r
 		end }
 		-- в Lune нет TweenInfo; нам важно только время
-		env.TweenInfo = { new = function(t) return { Time = t } end }
+		env.TweenInfo = { new = function(t, style) return { Time = t, Style = style and style.Name } end }
 		env.require = function(module)
 			assert(raw[module], "require of a non-instance")
 			local cache = modules[context.key]

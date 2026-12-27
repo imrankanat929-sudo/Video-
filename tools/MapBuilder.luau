@@ -1296,14 +1296,179 @@ local function buildEventZone(map)
 
 	-- доска заданий у точки появления
 	local q = folder(map, "QuestBoard")
-	local b = cf(-31, 0, 150) * ang(0, 155, 0)
+	local b = cf(-24, 0.8, 177) * ang(0, 180, 0)
 	for _, s in { -1, 1 } do
 		part(q, "Leg", v(1.4, 11, 1.4), b * cf(s * 7.4, 5.5, 0), C.wood)
 	end
 	part(q, "Roof", v(19, 0.8, 4), b * cf(0, 11.6, 0), rgb(235, 60, 65))
 	sign(q, "Board", 13, 6.6, b * cf(0, 6.8, 0), { { "DAILY", C.yellow }, { "QUESTS", C.white } }, C.wood)
 	panelPoint(q, b * cf(0, 3.5, 3.4), "Quests", "Daily Quests")
-	table.insert(taken, { -31, 150, 10 })
+end
+
+------------------------------------------------------------------------ СТАРТОВАЯ ПЛОЩАДЬ
+-- Щит с текстом для чтения: заголовок и строки слева. rows = { {текст, цвет, крупная?}, ... }. Лицо в +Z.
+local function infoBoard(parent, name, w, h, at, title, accent, rows)
+	for _, s in { -1, 1 } do
+		part(parent, "BoardLeg", v(1.4, h + 3.6, 1.4), at * cf(s * (w / 2 + 0.2), h / 2 + 1.8, -0.1), C.wallDark)
+		blob(parent, "BoardFoot", v(3.4, 1.4, 3.4), at * cf(s * (w / 2 + 0.2), 0.5, -0.1), C.wallLight, nil, { ghost = true, noShadow = true })
+		part(parent, "BoardLamp", v(1.7, 1.7, 1.7), at * cf(s * (w / 2 + 0.2), h + 4.2, -0.1), accent, NEON, { shape = "ball", ghost = true })
+	end
+	local mid = at * cf(0, h / 2 + 2.6, 0)
+	part(parent, "BoardFrame", v(w + 1, h + 1, 0.7), mid, accent, NEON, { ghost = true })
+	part(parent, "BoardRoof", v(w + 3, 0.7, 3), at * cf(0, h + 3.6, 0.3) * ang(8, 0, 0), C.wallDark, nil, { ghost = true })
+	local board = part(parent, name, v(w, h, 1), mid, rgb(24, 25, 42), nil, { ghost = true })
+	local g = Instance.new("SurfaceGui")
+	g.Name = "Back"
+	g.Face = Enum.NormalId.Back
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = 40
+	g.LightInfluence = 0
+	g.Parent = board
+	local function label(id, text, color, x, y, lw, lh, align, font)
+		local t = Instance.new("TextLabel")
+		t.Name = id
+		t.BackgroundTransparency = 1
+		t.Position = UDim2.fromScale(x, y)
+		t.Size = UDim2.fromScale(lw, lh)
+		t.Font = font or Enum.Font.FredokaOne
+		t.Text = text
+		t.TextColor3 = color
+		t.TextScaled = true
+		t.TextXAlignment = align
+		t.Parent = g
+	end
+	label("Header", title, accent:Lerp(C.white, 0.25), 0.04, 0.03, 0.92, 0.14, Enum.TextXAlignment.Center, Enum.Font.LuckiestGuy)
+	-- крупная строка выше мелкой в полтора раза
+	local total = 0
+	for _, r in rows do
+		total += if r[3] then 1.45 else 1
+	end
+	local y, unit = 0.2, 0.77 / total
+	for i, r in rows do
+		local lh = unit * (if r[3] then 1.45 else 1)
+		label("Row" .. i, r[1], r[2], 0.05, y, 0.9, lh * 0.94, Enum.TextXAlignment.Left)
+		y += lh
+	end
+	return board
+end
+
+-- Таблица лидеров; строки Name1..5 и Value1..5 заполняет LeaderboardService
+local function topBoard(map, name, at, title, accent)
+	local board = part(map, name, v(17, 13, 1), at * cf(0, 9.1, 0), rgb(24, 25, 42), nil, { ghost = true })
+	local g = Instance.new("SurfaceGui")
+	g.Name = "Back"
+	g.Face = Enum.NormalId.Back
+	g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	g.PixelsPerStud = 40
+	g.LightInfluence = 0
+	g.Parent = board
+	local function label(id, text, y, h, color, x, w, align)
+		local t = Instance.new("TextLabel")
+		t.Name = id
+		t.BackgroundTransparency = 1
+		t.Position = UDim2.fromScale(x, y)
+		t.Size = UDim2.fromScale(w, h)
+		t.Font = Enum.Font.FredokaOne
+		t.Text = text
+		t.TextColor3 = color
+		t.TextScaled = true
+		t.TextXAlignment = align
+		t.Parent = g
+	end
+	label("Header", title, 0.03, 0.17, accent, 0.05, 0.9, Enum.TextXAlignment.Center)
+	for i = 1, 5 do
+		local tone = if i == 1 then C.yellow elseif i == 2 then rgb(214, 222, 240) elseif i == 3 then rgb(255, 160, 90) else C.white
+		label("Name" .. i, i .. ".", 0.23 + (i - 1) * 0.15, 0.12, tone, 0.06, 0.6, Enum.TextXAlignment.Left)
+		label("Value" .. i, "", 0.23 + (i - 1) * 0.15, 0.12, C.green, 0.68, 0.27, Enum.TextXAlignment.Right)
+	end
+	return board
+end
+
+local START_Z = 163
+local function buildStart(map)
+	local f = folder(map, "Start")
+	local at = cf(0, 0, START_Z)
+	part(f, "StartRim", v(94, 0.7, 37), at * cf(0, 0.3, 0), C.cyan, NEON)
+	part(f, "StartFloor", v(92.6, 1, 35.6), at * cf(0, 0.4, 0), rgb(84, 88, 128), M.Concrete)
+	for ix = -7, 7 do
+		for iz = -2, 2 do
+			if (ix + iz) % 2 == 0 then
+				part(f, "StartTile", v(5.7, 0.06, 6.5), at * cf(ix * 6, 0.94, iz * 6.8), rgb(104, 108, 152), M.Concrete, { ghost = true, noShadow = true })
+			end
+		end
+	end
+	-- круг появления и дорожка из стрелок к арке
+	cyl(f, "SpawnGlow", 19, 0.16, at * cf(0, 0.92, 5), C.cyan, NEON, { ghost = true })
+	cyl(f, "SpawnDisc", 17.6, 0.2, at * cf(0, 0.94, 5), rgb(40, 42, 66), nil, { ghost = true, noShadow = true })
+	for k = 0, 2 do
+		for _, s in { -1, 1 } do
+			moving(part(f, "Chevron", v(3.4, 0.14, 0.9), at * cf(s * 1.25, 1, -6.4 - k * 3) * ang(0, s * -35, 0), C.yellow, NEON, { ghost = true }), "blink", 1.2 + k * 0.1)
+		end
+	end
+	-- арка выхода на карту
+	local gate = at * cf(0, 0, -17)
+	for _, s in { -1, 1 } do
+		part(f, "GateFoot", v(5, 2, 5), gate * cf(s * 15, 1.6, 0), C.wallLight)
+		part(f, "GatePost", v(3, 19, 3), gate * cf(s * 15, 10, 0), C.wallDark)
+		part(f, "GateGlow", v(0.8, 15, 0.4), gate * cf(s * 15, 10.4, 1.6), if s < 0 then C.cyan else C.pink, NEON, { ghost = true })
+		part(f, "GateCap", v(4.4, 1.2, 4.4), gate * cf(s * 15, 20, 0), C.wallLight)
+		moving(part(f, "GateOrb", v(3, 3, 3), gate * cf(s * 15, 22.6, 0), if s < 0 then C.cyan else C.pink, NEON, { shape = "ball", ghost = true }), "bob", 1)
+	end
+	part(f, "GateBeam", v(30, 1.6, 2.4), gate * cf(0, 13.8, 0), C.wallDark)
+	sign(f, "StartSign", 25, 6, gate * cf(0, 18.2, 0), { { "STEAL A SPECIMEN", rgb(255, 214, 70) }, { "THE GAME STARTS HERE", C.white } }, C.purple)
+
+	-- доски полукругом: читаются прямо с точки появления
+	local dim = rgb(214, 220, 245)
+	infoBoard(f, "HowTo", 19, 17, cf(-25.5, 0.8, START_Z - 10) * ang(0, 28, 0), "HOW TO PLAY", C.green, {
+		{ "1. FIND YOUR BASE", C.green, true }, { "Follow the arrows to the sign with your name", dim },
+		{ "2. BUY SPECIMENS", C.yellow, true }, { "They stand in your base and earn cash", dim },
+		{ "3. COLLECT CASH", C.cyan, true }, { "Step on the green pad inside your base", dim },
+		{ "4. UPGRADE", rgb(255, 150, 70), true }, { "More platforms, bigger Lab, second floor", dim },
+		{ "5. HATCH, MUTATE, STEAL", C.pink, true }, { "Eggs hide creatures no shop can sell", dim },
+		{ "6. REBIRTH", rgb(214, 130, 255), true }, { "Start over with a permanent income boost", dim },
+	})
+	infoBoard(f, "Rules", 17, 13, cf(-41, 0.8, START_Z + 5) * ang(0, 72, 0), "RULES", C.red, {
+		{ "1. Be kind: no insults, no spam", C.white }, { "2. No exploits, scripts or bug abuse", C.white }, { "3. Stealing is part of the game", C.white },
+		{ "4. Robbed? Hit the thief with your baton", C.white }, { "5. Turn on the shield before you leave", C.white }, { "6. Never share your password", C.white },
+	})
+	for i, b in { { "TopMoney", cf(25.5, 0.8, START_Z - 10) * ang(0, -28, 0), "RICHEST PLAYERS", C.yellow }, { "TopSteals", cf(41, 0.8, START_Z + 5) * ang(0, -72, 0), "BEST THIEVES", C.red } } do
+		local c = b[2]
+		topBoard(map, b[1], c, b[3], b[4])
+		part(f, "BoardFrame", v(18, 14, 0.7), c * cf(0, 9.1, 0), b[4], NEON, { ghost = true })
+		part(f, "BoardRoof", v(20, 0.7, 3), c * cf(0, 16.6, 0.3) * ang(8, 0, 0), C.wallDark, nil, { ghost = true })
+		for _, s in { -1, 1 } do
+			part(f, "BoardLeg", v(1.4, 16.6, 1.4), c * cf(s * 8.7, 8.3, -0.1), C.wallDark)
+			blob(f, "BoardFoot", v(3.4, 1.4, 3.4), c * cf(s * 8.7, 0.5, -0.1), C.wallLight, nil, { ghost = true, noShadow = true })
+			part(f, "BoardLamp", v(1.7, 1.7, 1.7), c * cf(s * 8.7, 17.6, -0.1), b[4], NEON, { shape = "ball", ghost = true })
+		end
+	end
+
+	-- телепорт к своей базе
+	local pad = at * cf(27, 0.9, 12.5)
+	cyl(f, "PortalBase", 9, 0.8, pad * cf(0, 0.3, 0), C.wallDark)
+	cyl(f, "PortalRing", 9.6, 0.4, pad * cf(0, 0.3, 0), C.green, NEON, { ghost = true })
+	cyl(f, "PortalBeam", 6.4, 9, pad * cf(0, 5, 0), C.green, NEON, { ghost = true, t = 0.8 })
+	for i = 0, 3 do
+		local r = part(f, "PortalSpark", v(1.6, 0.35, 0.35), pad * cf(0, 2.4 + i * 1.8, 0) * ang(0, i * 90, 0) * cf(0, 0, -4), C.green, NEON, { ghost = true })
+		r:SetAttribute("Center", (pad * cf(0, 2.4 + i * 1.8, 0)).Position)
+		moving(r, "orbit", 1.4)
+	end
+	sign(f, "PortalSign", 10, 2.6, pad * cf(0, 10.6, 0) * ang(0, 160, 0), { { "MY BASE", C.green } }, C.wallDark)
+	local spot = part(f, "HomePortal", v(1, 1, 1), pad * cf(0, 3, 0), C.white, nil, { t = 1, ghost = true })
+	prompt(spot, "HomePrompt", "Teleport", "My Base")
+
+	-- клумбы, лампы
+	for _, s in { -1, 1 } do
+		lamp(f, at * cf(s * 13, 0.9, 15), if s < 0 then C.cyan else C.pink)
+		for k = 0, 1 do
+			local c = at * cf(s * (31 + k * 9), 0.9, 15.4)
+			part(f, "Planter", v(7, 1.6, 3), c * cf(0, 0.8, 0), C.wallDark)
+			for j = -1, 1 do
+				blob(f, "Leaves", v(3, 2.6, 2.8), c * cf(j * 2, 2.2, 0), rgb(80, 196, 92), nil, { ghost = true, noShadow = true })
+				blob(f, "Petals", v(1.1, 1, 1.1), c * cf(j * 2, 3.5, 0.4), ({ C.pink, C.yellow, C.cyan })[j + 2], nil, { ghost = true, noShadow = true })
+			end
+		end
+	end
 end
 
 local function buildCity(map)
@@ -1386,7 +1551,7 @@ local function buildTerrain(map)
 	for _, s in { -1, 1 } do
 		for _, t in {
 			-- { x, z, ширина, длина }
-			{ 19.5, -82, 5, 70 }, { 19.5, 164, 5, 44 }, { 118.5, -62, 5, 88 }, { 118.5, 66, 5, 98 }, { 118.5, 170, 5, 56 }, { 70, 142.5, 94, 5 }, { 80, -106.5, 74, 5 }, { 63, 207, 40, 4 }, { 63, 237, 40, 4 },
+			{ 19.5, -82, 5, 70 }, { 118.5, -62, 5, 88 }, { 118.5, 66, 5, 98 }, { 118.5, 170, 5, 56 }, { 70, 142.5, 94, 5 }, { 80, -106.5, 74, 5 }, { 63, 207, 40, 4 }, { 63, 237, 40, 4 },
 		} do
 			part(g, "Sidewalk", v(t[3], 0.6, t[4]), cf(s * t[1], 0.12, t[2]), walk)
 		end
@@ -1399,7 +1564,7 @@ local function buildTerrain(map)
 		end
 	end
 	-- «зебры» у точки появления и у площади событий
-	for _, z in { 143, 176 } do
+	for _, z in { 140 } do
 		for i = -4, 4 do
 			part(g, "Zebra", v(2, 0.1, 6), cf(i * 3.6, 0.36, z), C.white, nil, { ghost = true, noShadow = true })
 		end
@@ -1422,12 +1587,12 @@ local function buildTerrain(map)
 	for _, t in {
 		{ -58, -104, 1 }, { -34, -106, 0.8 }, { 58, -104, 1 }, { 34, -106, 0.8 },
 		{ -113, -104, 1.1 }, { 113, -104, 1.1 }, { -112, -24, 0.9 }, { 114, -22, 0.9 }, { -114, 104, 1.2 }, { 114, 108, 1.2 },
-		{ -70, 104, 1 }, { 66, 110, 1 }, { -90, 112, 0.8 }, { -42, 176, 1 }, { 42, 176, 0.9 }, { 36, 150, 1.1 }, { -150, 262, 1 }, { 150, 262, 1.1 }, { -58, 262, 0.9 }, { 58, 262, 0.9 },
+		{ -70, 104, 1 }, { 66, 110, 1 }, { -90, 112, 0.8 }, { -150, 262, 1 }, { 150, 262, 1.1 }, { -58, 262, 0.9 }, { 58, 262, 0.9 },
 		{ -108, 20, 0.8 }, { -40, -30, 0.6 }, { 40, -30, 0.6 },
 	} do
 		tree(nature, t[1], t[2], t[3])
 	end
-	for _, r in { { -100, 104, 1.3 }, { 100, 116, 1 }, { -112, -40, 1 }, { 110, -40, 1.1 }, { 46, 154, 0.8 }, { -104, 10, 0.7 } } do
+	for _, r in { { -100, 104, 1.3 }, { 100, 116, 1 }, { -112, -40, 1 }, { 110, -40, 1.1 }, { -104, 10, 0.7 } } do
 		rock(nature, r[1], r[2], r[3])
 	end
 	-- деревья между базами
@@ -1539,7 +1704,7 @@ local ZONES = {
 local RECTS = {
 	-- { x0, x1, z0, z1 }
 	{ -22, 22, -134, 240 }, { -150, 150, -17, 17 }, { -149, -116, -146, 240 }, { 116, 149, -146, 240 }, { -150, 150, 205, 239 }, { -150, 150, 114, 146 },
-	{ -150, 150, -134, -106 }, { -49, 49, 53, 115 }, { -76, 76, -190, -124 }, { -206, -146, -124, -4 }, { 146, 206, -124, -4 }, { -206, -146, 4, 124 }, { 146, 206, 4, 124 },
+	{ -150, 150, -134, -106 }, { -49, 49, 53, 115 }, { -50, 50, 140, 186 }, { -76, 76, -190, -124 }, { -206, -146, -124, -4 }, { 146, 206, -124, -4 }, { -206, -146, 4, 124 }, { 146, 206, 4, 124 },
 }
 local DIAGONALS = { { -62, -48, -40 }, { 62, -48, 40 }, { -60, 40, 35 }, { 60, 40, -35 } }
 
@@ -1691,7 +1856,6 @@ local function buildDecor(map)
 			streetLamp(street, cf(s * 118, 0, z) * ang(0, s * 90, 0), if s < 0 then C.pink else C.cyan)
 			table.insert(taken, { s * 118, z, 3 })
 		end
-		streetLamp(street, cf(s * 20, 0, 162) * ang(0, s * -90, 0), rgb(255, 235, 190))
 		streetLamp(street, cf(s * 58, 0, 206), C.purple)
 	end
 	-- скамейки вокруг площади, лицом к колбе
@@ -1702,7 +1866,7 @@ local function buildDecor(map)
 	-- указатели на перекрёстках
 	for _, w in {
 		{ -23, -44, "MUTATION LAB", C.purple }, { 23, -44, "EGGS", C.yellow }, { -48, 20, "STEAL ZONE", C.red }, { 48, 20, "UPGRADES", C.green },
-		{ -26, 180, "REBIRTH ZONE", C.pink }, { 26, 180, "SECRET LAB", C.cyan }, { 24, 146, "EVENT ZONE", C.purple },
+		{ -26, 189, "REBIRTH ZONE", C.pink }, { 26, 189, "SECRET LAB", C.cyan }, { 27, 141, "EVENT ZONE", C.purple },
 	} do
 		table.insert(taken, { w[1], w[2], 5 })
 		cyl(street, "PostPole", 0.7, 8, cf(w[1], 4, w[2]), C.wallDark)
@@ -1795,6 +1959,7 @@ function MapBuilder.build()
 	buildRebirthZone(map)
 	buildSecretLab(map)
 	buildEventZone(map)
+	buildStart(map)
 	buildCity(map)
 
 	local bases = folder(map, "Bases")
@@ -1810,9 +1975,9 @@ function MapBuilder.build()
 
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "Spawn"
-	spawn.Size = v(14, 0.6, 14)
-	spawn.CFrame = cf(0, 0.5, 124)
-	spawn.Color = C.cyan
+	spawn.Size = v(10, 0.6, 10)
+	spawn.CFrame = cf(0, 0.8, START_Z + 5)
+	spawn.Color = C.wallLight
 	spawn.Material = PLASTIC
 	spawn.Anchored = true
 	spawn.Neutral = true
