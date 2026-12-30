@@ -97,6 +97,113 @@ await page.evaluate(async () => {
   };
   window.photo = async (name) => { const i = new Image(); i.src = "/out/" + name; await i.decode(); return i; };
 });
+
+// ---------- цельная сцена: погоня на фоне карты ----------
+await page.evaluate(async () => {
+  const { RoundedBoxGeometry } = await import("three/addons/geometries/RoundedBoxGeometry.js");
+  const phys = (c, o = {}) => new T.MeshPhysicalMaterial({ color: c, roughness: 0.5, clearcoat: 0.35, clearcoatRoughness: 0.35, ...o });
+  const add = (to, geo, m, x, y, z) => { const o = new T.Mesh(geo, typeof m === "string" ? phys(m) : m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; to.add(o); return o; };
+  const rb = (w, h, d, r = 0.14) => new RoundedBoxGeometry(w, h, d, 6, r);
+  const group = (to, x, y, z, rx = 0, ry = 0, rz = 0) => { const g = new T.Group(); g.position.set(x, y, z); g.rotation.set(rx, ry, rz); to.add(g); return g; };
+  // лицо рисуем картинкой и натягиваем на переднюю половину головы
+  const face = (paint) => {
+    const c = document.createElement("canvas"); c.width = 1024; c.height = 768; const x = c.getContext("2d"); x.lineCap = x.lineJoin = "round"; paint(x);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 16;
+    const g = new T.CylinderGeometry(1.012, 1.012, 1.5, 48, 1, true, Math.PI - 1.25, 2.5);
+    return new T.Mesh(g, phys("#fff", { map: t, transparent: true, clearcoat: 0.2 }));
+  };
+  const eye = (x, cx, cy, rx, ry, px, py, pr) => {
+    x.fillStyle = "#fff"; x.beginPath(); x.ellipse(cx, cy, rx, ry, 0, 0, 7); x.fill();
+    x.fillStyle = "#15131f"; x.beginPath(); x.ellipse(cx + px, cy + py, pr, pr * 1.15, 0, 0, 7); x.fill();
+    x.fillStyle = "#fff"; x.beginPath(); x.arc(cx + px + pr * 0.35, cy + py - pr * 0.45, pr * 0.34, 0, 7); x.fill();
+  };
+  const brow = (x, x1, y1, x2, y2, c) => { x.strokeStyle = c; x.lineWidth = 44; x.beginPath(); x.moveTo(x1, y1); x.lineTo(x2, y2); x.stroke(); };
+  const mouth = (x, cx, cy, w, h, up) => {
+    x.save(); x.beginPath(); if (up) { x.moveTo(cx - w, cy); x.quadraticCurveTo(cx, cy + 20, cx + w, cy); x.quadraticCurveTo(cx + w * 0.8, cy + h, cx, cy + h); x.quadraticCurveTo(cx - w * 0.8, cy + h, cx - w, cy); } else x.ellipse(cx, cy + h / 2, w, h / 2, 0, 0, 7);
+    x.fillStyle = "#5a1020"; x.fill(); x.clip(); x.fillStyle = "#fff"; x.fillRect(cx - w, cy - 10, w * 2, h * 0.34); x.fillStyle = "#ff6f7d"; x.beginPath(); x.ellipse(cx, cy + h, w * 0.6, h * 0.36, 0, 0, 7); x.fill(); x.restore();
+  };
+  // Человечек; pose: наклоны суставов
+  window.person = (o) => {
+    const g = new T.Group(), body = group(g, 0, 2.15, 0, ...(o.lean ?? [-0.2, 0, 0]));
+    add(body, rb(2.05, 2.05, 1.1), o.shirt, 0, 1, 0);
+    if (o.kind === "thief") {
+      add(body, rb(0.9, 0.62, 0.2, 0.09), "#262a44", 0, 0.52, -0.52); // карман толстовки
+      add(body, new T.TorusGeometry(0.72, 0.26, 16, 32), "#262a44", 0, 2.08, 0.06).rotation.x = Math.PI / 2;
+      for (const s of [-1, 1]) add(body, new T.CapsuleGeometry(0.045, 0.5, 6, 10), "#ffffff", s * 0.28, 1.55, -0.6);
+    } else {
+      add(body, rb(0.7, 2.07, 0.1, 0.04), "#4aa8ff", 0, 1.02, -0.53); add(body, rb(0.2, 1.1, 0.08, 0.03), "#e23b52", 0, 1.35, -0.6);
+      for (const s of [-1, 1]) add(body, rb(0.55, 0.12, 0.1, 0.04), "#c9d3ea", s * 0.65, 0.6, -0.56);
+    }
+    const head = group(body, 0, 2.95, -0.05, ...(o.head ?? [0.15, 0, 0]));
+    const skull = new T.CylinderGeometry(1, 1, 1.5, 48); add(head, skull, o.skin, 0, 0, 0);
+    add(head, new T.SphereGeometry(1, 48, 24, 0, 7, 0, Math.PI / 2), o.skin, 0, -0.75, 0).scale.set(1, -0.16, 1);
+    add(head, new T.SphereGeometry(1, 48, 24, 0, 7, 0, Math.PI / 2), o.skin, 0, 0.75, 0).scale.set(1, 0.16, 1);
+    const f = face(o.face); head.add(f);
+    if (o.kind === "thief") {
+      const cap = add(head, new T.SphereGeometry(1.1, 48, 24, 0, 7, 0, Math.PI / 2), phys("#ff3f58", { roughness: 0.85 }), 0, 0.62, 0); cap.scale.y = 0.8;
+      add(head, new T.CylinderGeometry(1.15, 1.15, 0.4, 48), phys("#c81f3c", { roughness: 0.85 }), 0, 0.62, 0);
+    } else {
+      for (const [x, y, z, r] of [[-0.75, 0.75, 0.1, 0.55], [0.75, 0.75, 0.1, 0.55], [0, 1.05, 0.15, 0.62], [-0.5, 0.95, -0.35, 0.45], [0.5, 0.95, -0.35, 0.45], [0, 0.4, 0.75, 0.7]]) add(head, new T.SphereGeometry(r, 24, 18), "#f4f4ff", x, y, z);
+    }
+    for (const s of [-1, 1]) {
+      const p = o[s < 0 ? "left" : "right"], arm = group(body, s * 1.36, 1.72, 0, ...p.arm);
+      add(arm, rb(0.82, 1.15, 0.88), o.sleeve, 0, -0.42, 0);
+      const fore = group(arm, 0, -0.9, 0, ...(p.elbow ?? [0, 0, 0])); add(fore, rb(0.8, 0.85, 0.86), o.sleeve, 0, -0.25, 0); add(fore, rb(0.84, 0.5, 0.9), o.glove, 0, -0.8, 0);
+      if (p.hold) p.hold(fore);
+      const leg = group(body, s * 0.53, 0.05, 0, ...p.leg); add(leg, rb(0.96, 1.25, 1), o.pants, 0, -0.5, 0);
+      const shin = group(leg, 0, -1.05, 0, ...(p.knee ?? [0, 0, 0])); add(shin, rb(0.94, 1.05, 0.98), o.pants, 0, -0.35, 0); add(shin, rb(1.04, 0.5, 1.45), o.shoes, 0, -0.98, -0.2);
+    }
+    return g;
+  };
+  window.robber = () => person({
+    kind: "thief", shirt: "#2f3453", sleeve: "#2f3453", glove: "#ff3f58", pants: "#4b63d8", shoes: "#ffffff", skin: "#ffc78a", lean: [-0.16, 0, 0.05], head: [0.12, 0.05, -0.06],
+    face: (x) => {
+      x.fillStyle = "#15131f"; x.beginPath(); x.roundRect(0, 250, 1024, 215, 60); x.fill();
+      eye(x, 385, 352, 92, 104, 26, 10, 50); eye(x, 640, 352, 92, 104, 26, 10, 50);
+      brow(x, 270, 218, 455, 250, "#5a3416"); brow(x, 755, 206, 575, 246, "#5a3416"); mouth(x, 515, 505, 165, 165, true);
+    },
+    left: { arm: [Math.PI - 0.1, 0, -0.32], elbow: [0, 0, 0.12], leg: [1.05, 0, 0], knee: [-0.75, 0, 0] },
+    right: { arm: [Math.PI - 0.1, 0, 0.32], elbow: [0, 0, -0.12], leg: [-0.55, 0, 0], knee: [-1.25, 0, 0] },
+  });
+  window.scientist = () => person({
+    kind: "owner", shirt: "#f2f5ff", sleeve: "#f2f5ff", glove: "#57d28a", pants: "#39405f", shoes: "#23263c", skin: "#ffd3a6", lean: [-0.3, 0.1, 0], head: [0.3, 0, 0.05],
+    face: (x) => {
+      eye(x, 385, 350, 105, 100, 6, 18, 38); eye(x, 640, 350, 105, 100, -6, 18, 38);
+      x.strokeStyle = "#2b2f4a"; x.lineWidth = 30; for (const c of [385, 640]) { x.beginPath(); x.arc(c, 350, 122, 0, 7); x.stroke(); }
+      brow(x, 270, 170, 470, 262, "#c9cbe0"); brow(x, 755, 170, 555, 262, "#c9cbe0"); mouth(x, 512, 500, 125, 190, false);
+    },
+    left: { arm: [1.7, 0, -0.25], elbow: [0.5, 0, 0], leg: [-0.6, 0, 0], knee: [-1.1, 0, 0] },
+    right: { arm: [2.7, 0, 0.45], elbow: [0.25, 0, 0], leg: [0.95, 0, 0], knee: [-0.6, 0, 0], hold: (h) => {
+      add(h, new T.CylinderGeometry(0.16, 0.16, 1.2, 20), "#262a44", 0.1, -1.2, -0.25).rotation.x = 0.35;
+      add(h, new T.CapsuleGeometry(0.24, 1.9, 10, 20), new T.MeshBasicMaterial({ color: "#7df3ff" }), 0.1, -2.75, -0.82).rotation.x = 0.35;
+    } },
+  });
+  window.bill = (x, y, z, r) => {
+    const c = document.createElement("canvas"); c.width = 256; c.height = 128; const k = c.getContext("2d"); k.fillStyle = "#3ecf6b"; k.fillRect(0, 0, 256, 128); k.strokeStyle = "#c9ffd6"; k.lineWidth = 10; k.strokeRect(12, 12, 232, 104); k.font = "100px Fredoka"; k.textAlign = "center"; k.textBaseline = "middle"; k.fillStyle = "#eafff0"; k.fillText("$", 128, 72);
+    const t = new T.CanvasTexture(c); t.colorSpace = T.SRGBColorSpace; const g = new T.PlaneGeometry(1.5, 0.75, 12, 1), p = g.attributes.position; for (let i = 0; i < p.count; i++) p.setZ(i, Math.sin(p.getX(i) * 3) * 0.12); g.computeVertexNormals();
+    const m = new T.Mesh(g, phys("#fff", { map: t, side: T.DoubleSide })); m.position.set(x, y, z); m.rotation.set(...r); m.castShadow = true; return m;
+  };
+  // Передний план с тенью на земле и резким контровым светом
+  window.front = async (objects, w, h, cam) => {
+    const s = new T.Scene(); s.environment = window.envF ??= (() => { return new T.PMREMGenerator(R2).fromScene(new T.Scene().add(new T.HemisphereLight("#fff", "#889"), new T.Mesh(new T.SphereGeometry(40, 32, 16), new T.MeshBasicMaterial({ color: "#aebcff", side: T.BackSide }))), 0.04).texture; })(); s.environmentIntensity = 0.5;
+    s.add(...objects);
+    const d = sun(s, "#fff0d6", 3.1, [-8, 17, -13], 18); d.shadow.radius = 6;
+    for (const [c, k, p] of [["#38c8ff", 5, [14, 9, 12]], ["#ff3fb4", 4.2, [-14, 8, 12]], ["#ffffff", 0.7, [3, 3, -15]]]) { const l = new T.DirectionalLight(c, k); l.position.set(...p); s.add(l); }
+    const floor = new T.Mesh(new T.PlaneGeometry(200, 200).rotateX(-Math.PI / 2), new T.ShadowMaterial({ opacity: 0.45 })); floor.receiveShadow = true; s.add(floor);
+    const c = new T.PerspectiveCamera(cam.fov, w / h, 0.1, 400); c.position.set(...cam.eye); c.up.set(cam.roll ?? 0, 1, 0); c.lookAt(...cam.at);
+    R2.toneMapping = T.NeutralToneMapping; R2.toneMappingExposure = 1.05; R2.setSize(w, h); R2.setClearColor(0, 0); R2.render(s, c);
+    const i = new Image(); i.src = R2.domElement.toDataURL(); await i.decode(); R2.toneMapping = T.ACESFilmicToneMapping; R2.toneMappingExposure = 1.15; return i;
+  };
+  let ready;
+  window.back = async (eye, at, w, h, fov) => {
+    ready ??= world(); await ready; look(eye, at, w, h);
+    const i = new Image(); i.src = document.querySelector("canvas").toDataURL(); await i.decode(); return i;
+  };
+  window.finish = (x, w, h, img, blur, power = 1) => { // свечение ярких мест и затемнение краёв
+    x.save(); x.globalCompositeOperation = "screen"; x.globalAlpha = 0.13 * power; x.filter = `blur(${blur}px) brightness(.9) saturate(1.5)`; x.drawImage(x.canvas, 0, 0); x.restore();
+    const v = x.createRadialGradient(w / 2, h * 0.45, h * 0.4, w / 2, h / 2, Math.hypot(w, h) * 0.56); v.addColorStop(0, "rgba(30,5,80,0)"); v.addColorStop(1, "rgba(25,5,70,.38)"); x.fillStyle = v; x.fillRect(0, 0, w, h);
+  };
+});
 async function save(name, w, h, draw) {
   await page.setViewportSize({ width: w, height: h });
   const url = await page.evaluate(draw);
@@ -104,50 +211,45 @@ async function save(name, w, h, draw) {
 }
 const only = process.argv[3]?.split(",");
 const want = (n) => !only || only.includes(n);
-if (want("icon")) await save("icon", 1024, 1024, async () => {
-  const x = canvas(1024, 1024);
-  rays(x, 1024, 1024, 512, 400, "#ff7be0", "#4a17b8", "rgba(255,255,255,.13)");
-  const dog = await cut([creature("Cerberus", 0, 0, 0, 0.5)], 700, 700, [0, 4.5, -19], [0, 2.6, 0], 26, "#ff6040");
-  sticker(x, dog, 478, 190, 540, 540, 9, "#ffdf4a");
-  const t = thief(); t.rotation.y = 0.32;
-  const img = await cut([t, creature("Slime King", 0.1, 5.75, 0, 0.18, 1.12, -0.08)], 1024, 1024, [-1.2, 5.6, -24], [0.3, 5.2, 0], 32);
-  sticker(x, img, -150, 5, 1024, 1024, 12);
-  title(x, "STEAL A", 500, 735, 150, "#ffffff", "#bfe6ff", -0.04);
-  title(x, "SPECIMEN", 512, 900, 208, "#fff27a", "#ff9d1f", -0.04);
-  return document.querySelector("canvas").toDataURL();
-});
-if (want("cover")) await save("cover", 1920, 1080, async () => {
-  const x = canvas(1920, 1080), bg = await photo("r_hero.png");
-  x.filter = "blur(5px) saturate(1.25)"; x.drawImage(bg, -120, -110, 2160, 1215); x.filter = "none";
 
-  const v = x.createLinearGradient(0, 0, 0, 1080); v.addColorStop(0, "rgba(70,20,170,.55)"); v.addColorStop(0.5, "rgba(120,40,200,.12)"); v.addColorStop(1, "rgba(30,10,80,.65)"); x.fillStyle = v; x.fillRect(0, 0, 1920, 1080);
-  const t = thief(); t.rotation.y = 0.45;
-  const run = await cut([t, creature("Slime King", 0.1, 5.75, 0, 0.3, 1.1, -0.08)], 900, 900, [-1, 5.4, -23], [0.2, 5, 0], 31);
-  const pack = await cut([creature("Cerberus", 0, 0, 0, 0.75)], 700, 700, [0, 4, -18], [0, 2.6, 0], 27, "#ff6040");
-  const two = await cut([creature("Diamond Dragon", 0, 0, 0, -0.6)], 700, 700, [0, 4, -19], [0, 3.2, 0], 27);
-  const three = await cut([creature("Coral Axolotl", 0, 0, 0, -0.5)], 500, 500, [0, 3.4, -14], [0, 2, 0], 27);
-  sticker(x, pack, 1260, 420, 640, 640, 9, "#ffdf4a");
-  sticker(x, two, -40, 380, 620, 620, 9);
-  sticker(x, three, 330, 700, 390, 390, 8);
-  sticker(x, run, 540, 230, 850, 850, 11);
-  title(x, "STEAL A SPECIMEN", 960, 145, 200, "#fff27a", "#ff9d1f", -0.02);
-  return document.querySelector("canvas").toDataURL("image/png");
-});
-if (want("collection")) await save("collection", 1920, 1080, async () => {
-  const x = canvas(1920, 1080);
-  rays(x, 1920, 1080, 960, 640, "#59d8ff", "#1b2fae", "rgba(255,255,255,.12)");
-  const put = async (name, px, py, size, yaw, eye = 19, at = 3) => sticker(x, await cut([creature(name, 0, 0, 0, yaw)], size, size, [0, at + 1.6, -eye], [0, at, 0], 27), px - size / 2, py - size / 2, size, size, 8);
-  await put("Nine-Tail Kitsune", 250, 520, 440, -0.55, 20, 3.2);
-  await put("Galaxy Beast", 1670, 510, 480, 0.55, 24, 4);
-  await put("Phoenix Prime", 610, 510, 430, -0.2, 21, 3.8);
-  await put("Yeti King", 1290, 520, 440, 0.25, 25, 3.9);
-  await put("Donut Pug", 260, 880, 390, -0.4, 14, 2.1);
-  await put("Moon Bunny", 1680, 870, 420, 0.4, 19, 3.2);
-  await put("Shroomie", 600, 880, 380, -0.15, 15, 2.6);
-  await put("Gummy Bear", 1330, 880, 380, 0.2, 15, 2.6);
-  await put("Slime King", 960, 770, 600, 0, 16, 2.6);
-  title(x, "100+ SPECIMENS", 960, 130, 180, "#ffffff", "#9fe8ff", -0.02);
-  title(x, "HATCH  •  MUTATE  •  STEAL", 960, 275, 84, "#fff27a", "#ff9d1f", -0.02);
-  return document.querySelector("canvas").toDataURL("image/png");
-});
+const chase = `
+  const t = robber(); t.rotation.y = 0.12;
+  const king = creature("Slime King", 0.05, 6.05, 0.1, 0.12, 0.94, -0.09); king.rotation.x = -0.3;
+  const boss = scientist(); boss.position.set(5.6, 0.25, 6); boss.rotation.y = -0.15;
+  const money = [[-3.6, 6.4, 1, .4, .5, .3], [-2.7, 1.9, -1.6, 1, .2, -.5], [3.3, 2.1, -2.2, .3, -.6, .6], [-4.6, 3.6, 3, .2, .8, 1], [2.2, .9, 2, 1.2, .2, .2], [-1.9, .7, 3, 1.3, .3, .9], [5.6, 8.3, 5, .4, -.4, -.5]].map(([a, b, c, ...r]) => bill(a, b, c, r));
+`;
+if (want("icon")) await save("icon", 1024, 1024, `(async () => {
+  ${chase}
+  const bg = await back([-112, 5, 34], [-172, 13, 32], 1024, 1024, 58);
+  const img = await front([t, king, boss, ...money], 2048, 2048, { eye: [-2.2, 4.6, -15], at: [0.75, 5.85, 0], fov: 41.5, roll: 0.06 });
+  const x = canvas(1024, 1024); x.filter = "blur(10px) saturate(1.45) brightness(1.28)"; x.drawImage(bg, -30, -30, 1084, 1084); x.filter = "none";
+  const v = x.createLinearGradient(0, 0, 0, 1024); v.addColorStop(0, "rgba(70,60,255,.10)"); v.addColorStop(1, "rgba(255,120,60,.08)"); x.fillStyle = v; x.fillRect(0, 0, 1024, 1024);
+  x.drawImage(img, 0, 0, 1024, 1024); finish(x, 1024, 1024, img, 16);
+  return x.canvas.toDataURL();
+})()`);
+if (want("cover")) await save("cover", 1920, 1080, `(async () => {
+  ${chase}
+  boss.position.set(6.4, 0.25, 3.5); const dog = creature("Cerberus", -7, 0, 5, -0.3, 1.1);
+  const bg = await back([-108, 6, 36], [-172, 15, 32], 1920, 1080, 58);
+  const img = await front([t, king, boss, dog, ...money], 2880, 1620, { eye: [-1.6, 3.8, -16.5], at: [0, 4.9, 0], fov: 42, roll: 0.03 });
+  const x = canvas(1920, 1080); x.filter = "blur(6px) saturate(1.45) brightness(1.28)"; x.drawImage(bg, -40, -30, 2000, 1125); x.filter = "none";
+  const v = x.createLinearGradient(0, 0, 0, 1080); v.addColorStop(0, "rgba(70,60,255,.10)"); v.addColorStop(1, "rgba(255,120,60,.08)"); x.fillStyle = v; x.fillRect(0, 0, 1920, 1080);
+  x.drawImage(img, 0, 0, 1920, 1080); finish(x, 1920, 1080, img, 20);
+  title(x, "STEAL A SPECIMEN", 960, 955, 200, "#fff27a", "#ff9d1f", -0.02);
+  return x.canvas.toDataURL();
+})()`);
+if (want("collection")) await save("collection", 1920, 1080, `(async () => {
+  const all = [
+    ["Yeti King", 5.6, 7.5, 1.15], ["Phoenix Prime", 0, 9, 1.25, 4], ["Galaxy Beast", -5.8, 7.5, 1.1],
+    ["Diamond Dragon", 10.6, 5.5, 1.15], ["Nine-Tail Kitsune", -10.8, 5.5, 1.15],
+    ["Donut Pug", 6.6, 1, 1.05], ["Slime King", 0, 1.5, 1.3], ["Gummy Bear", -5.6, 1, 1.05],
+    ["Shroomie", 3.7, -2.2, 0.75], ["Moon Bunny", -3.5, -2.2, 0.75],
+  ].map(([n, x, z, k, y = 0]) => creature(n, x, y, z, x * 0.045, k));
+  const bg = await back([30, 8, 30], [110, 22, -130], 1920, 1080, 58);
+  const img = await front(all, 2880, 1620, { eye: [0, 5.6, -20.5], at: [0, 5.2, 0], fov: 42 });
+  const x = canvas(1920, 1080); x.filter = "blur(8px) saturate(1.45) brightness(1.28)"; x.drawImage(bg, -40, -30, 2000, 1125); x.filter = "none";
+  x.drawImage(img, 0, 0, 1920, 1080); finish(x, 1920, 1080, img, 20);
+  title(x, "100+ SPECIMENS", 960, 120, 170, "#ffffff", "#9fe8ff", -0.02);
+  return x.canvas.toDataURL();
+})()`);
 await browser.close(); server.close();
