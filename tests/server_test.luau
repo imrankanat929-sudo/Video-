@@ -1047,6 +1047,10 @@ test("обмен: согласие, подмена, отмена, проверк
 	local a, b, c = w.join(1, "Ann"), w.join(2, "Bob"), w.join(3, "Cat")
 	local A, B = w.data(a), w.data(b)
 	w.S.SpecimenService.grant(a, "Blob")
+	w.sim.policy = { ArePaidRandomItemsRestricted = false, IsPaidItemTradingAllowed = false }
+	local far = w.join(4, "Dan")
+	check(w.call(far, "TradeRequest", "1") == false and w.call(a, "TradeRequest", "4") == false, "no trading where the law forbids it")
+	w.sim.advance(1.1)
 	w.S.SpecimenService.grant(a, "ShadowCat", "Golden")
 	w.S.SpecimenService.grant(b, "GalaxyCreature")
 	local a1, a2, b1 = A.specimens[1].u, A.specimens[2].u, B.specimens[1].u

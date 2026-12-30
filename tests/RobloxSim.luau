@@ -581,7 +581,7 @@ function Sim.new(options: any?)
 		return nil
 	end
 	-- друзья, правила страны, покупки: ответы задаёт тест
-	sim.friends, sim.policy, sim.passes = {}, { ArePaidRandomItemsRestricted = false }, {}
+	sim.friends, sim.policy, sim.passes = {}, { ArePaidRandomItemsRestricted = false, IsPaidItemTradingAllowed = true }, {}
 	function methods.IsFriendsWithAsync(o, id)
 		return sim.friends[o.UserId .. "-" .. id] == true or sim.friends[id .. "-" .. o.UserId] == true
 	end

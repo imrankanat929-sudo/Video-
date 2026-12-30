@@ -100,6 +100,8 @@ function StoreService.setup(player: Player)
 		-- не удалось узнать правила страны — считаем, что нельзя
 		local ok, policy = pcall(PolicyService.GetPolicyInfoForPlayerAsync, PolicyService, player)
 		player:SetAttribute("NoRandom", not ok or policy.ArePaidRandomItemsRestricted ~= false)
+		-- купленное за Robux попадает и в обмен, а он разрешён не во всех странах
+		player:SetAttribute("NoTrade", not ok or policy.IsPaidItemTradingAllowed ~= true)
 	end)
 	for key in S.PlayerDataService.get(player).owned do
 		StoreService.unlock(player, key)

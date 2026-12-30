@@ -17,6 +17,11 @@ type Trade = { players: { Player }, offers: { { number } }, ready: { boolean }, 
 local trades: { [Player]: Trade } = {}
 local invites: { [Player]: { [Player]: number } } = {} -- кому -> от кого -> до какого времени
 
+-- Правила страны (PolicyService); пока они неизвестны — нельзя
+local function allowed(player: Player): boolean
+	return player:GetAttribute("NoTrade") == false
+end
+
 local function sideOf(trade: Trade, player: Player): number
 	return if trade.players[1] == player then 1 else 2
 end
@@ -70,6 +75,11 @@ function TradeService.request(player: Player, userId: string): (boolean, string?
 	end
 	if trades[player] or trades[target] then
 		return false, "Already trading"
+	end
+	if not allowed(player) then
+		return false, "Trading is not available in your region"
+	elseif not allowed(target) then
+		return false, "Trading is not available for this player"
 	end
 	-- встречное приглашение — это согласие
 	if invites[player] and (invites[player][target] or 0) > os.clock() then
