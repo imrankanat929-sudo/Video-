@@ -68,21 +68,21 @@ Roblox-игра: покупай существ, ставь их на базу, �
 
 | Название | Что даёт | Советуемая цена, R$ |
 |---|---|---|
-| 2x Money | Your specimens earn twice as much, forever | 249 |
-| VIP | +25% income and a golden VIP tag | 149 |
-| Auto Collect | Cash flies to you from any place on the map | 129 |
-| +4 Platforms | Four extra platforms | 99 |
-| Fast Runner | +15% speed, even while stealing | 129 |
-| Defense Pack | Bear traps, laser door and guard dog | 199 |
-| Pocket Cash | 30 minutes of income | 25 |
-| Cash Case | 3 hours of income | 99 |
-| Cash Vault | 12 hours of income | 299 |
-| Server Luck | x1.5 egg luck for everyone, 15 minutes | 79 |
-| Gadget Pack | 3 Drinks, 3 Hooks and 3 Cloaks | 35 |
-| Mega Shield | +10 minutes of base shield | 45 |
-| Star Pegasus | Эксклюзивное существо | 149 |
-| Royal Griffin | Эксклюзивное существо | 349 |
-| Diamond Dragon | Эксклюзивное существо | 799 |
+| 2x Money | Your specimens earn twice as much, forever | 40 |
+| VIP | +25% income and a golden VIP tag | 35 |
+| Auto Collect | Cash flies to you from any place on the map | 30 |
+| +4 Platforms | Four extra platforms | 30 |
+| Fast Runner | +15% speed, even while stealing | 30 |
+| Defense Pack | Bear traps, laser door and guard dog | 35 |
+| Pocket Cash | 30 minutes of income | 10 |
+| Cash Case | 3 hours of income | 20 |
+| Cash Vault | 12 hours of income | 35 |
+| Server Luck | x1.5 egg luck for everyone, 15 minutes | 25 |
+| Gadget Pack | 3 Drinks, 3 Hooks and 3 Cloaks | 15 |
+| Mega Shield | +10 minutes of base shield | 15 |
+| Star Pegasus | Эксклюзивное существо | 30 |
+| Royal Griffin | Эксклюзивное существо | 35 |
+| Diamond Dragon | Эксклюзивное существо | 40 |
 
 Эксклюзивных существ нельзя украсть, продать за игровые деньги или пустить в мутацию; они остаются после Rebirth, обменять их можно.
 
