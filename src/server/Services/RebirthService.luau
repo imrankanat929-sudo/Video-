@@ -1,6 +1,7 @@
 -- Rebirth: сбрасывает деньги, существ и улучшения. Платформы, коллекция и статистика остаются.
 local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.Config.GameConfig)
+local Specimens = require(Shared.Config.Specimens)
 local Formulas = require(Shared.Formulas)
 
 local RebirthService = {}
@@ -26,7 +27,12 @@ function RebirthService.rebirth(player: Player): (boolean, string?)
 		end
 	end
 	data.rebirths += 1
-	table.clear(data.specimens)
+	-- купленное за Robux остаётся у игрока вместе с местом на платформе
+	for i = #data.specimens, 1, -1 do
+		if not Specimens.byId[data.specimens[i].id].exclusive then
+			table.remove(data.specimens, i)
+		end
+	end
 	table.clear(data.upgrades)
 	S.EconomyService.set(player, GameConfig.START_MONEY * (1 + data.rebirths))
 	local stats = player:FindFirstChild("leaderstats")

@@ -265,6 +265,9 @@ end
 
 -- Вызывается BaseService для каждой модели на платформе
 function StealingService.addPrompt(model: Model, owner: Player, s)
+	if Specimens.byId[s.id].exclusive then
+		return -- купленное за Robux украсть нельзя
+	end
 	local prompt = makePrompt(model, "STEAL")
 	prompt.Triggered:Connect(function(player)
 		startTheft(player, prompt, owner, s)

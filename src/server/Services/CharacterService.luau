@@ -27,7 +27,7 @@ function CharacterService.speedOf(player: Player): number
 	if S.StealingService.isCarrying(player) then
 		speed *= GameConfig.CARRY_SPEED
 	end
-	speed *= S.GearService.speedMult(player)
+	speed *= S.GearService.speedMult(player) * S.StoreService.speedMult(player)
 	return speed
 end
 

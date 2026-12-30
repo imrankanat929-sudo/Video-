@@ -369,11 +369,34 @@ check(me:GetAttribute("Cloaked") == nil, "cloak ends")
 shot("hud")
 click(side.Store)
 sim.advance(1)
+check(gui.Store.Content.List.DoubleMoney.Buy.Label.Text == "SOON" and gui.Store.Content.List.CashBig.Visible, "store without ids")
+click(gui.Store.Content.List.DoubleMoney.Buy)
+check(sim.prompted == nil, "nothing to buy yet")
+local Products = sim.loaded(sim.service("ReplicatedStorage").Shared.Config.Products, cctx)
+local n = 0
+for _, p in Products.byKey do
+	n += 1
+	sim.products[300 + n] = p.name
+end
+sim.exec(sctx, function() S.StoreService.findProducts() end)
+sim.advance(0.5)
 shot("store")
-check(gui.Store.Content.DoubleMoney.Buy.Label.Text == "SOON" and gui.Store.Content.CashBig.Visible, "store without ids")
+local function scroll(dy) -- выгрузка не учитывает прокрутку, поэтому сдвигаем сами карточки
+	for _, item in gui.Store.Content.List:GetChildren() do
+		if item:IsA("GuiObject") then
+			item.Position += roblox.UDim2.fromOffset(0, dy)
+		end
+	end
+end
+scroll(-290)
+shot("store2")
+scroll(290)
+check(gui.Store.Content.List.DoubleMoney.Buy.Label.Text == "R$ 99", "price from Roblox")
+click(gui.Store.Content.List.Dragon.Buy)
+check(sim.products[sim.prompted] == "Diamond Dragon", "purchase prompt")
 me:SetAttribute("NoRandom", true)
 sim.advance(0.5)
-check(not gui.Store.Content.CashBig.Visible and gui.Store.Content.VIP.Visible, "restricted region hides money packs")
+check(not gui.Store.Content.List.CashBig.Visible and gui.Store.Content.List.VIP.Visible, "restricted region hides money packs")
 click(gui.Store.Header.Close)
 
 print("• клиент: босс и Луна")

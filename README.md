@@ -19,7 +19,7 @@ Roblox-игра: покупай существ, ставь их на базу, �
 | Папка | Что внутри |
 |---|---|
 | `src/shared/Config` | Баланс: существа, цены, яйца, мутации, улучшения, задания, события, способности. **Начинать правки отсюда** |
-| `src/shared/SpecimenModels.luau` | Внешний вид всех 104 существ и 5 черт |
+| `src/shared/SpecimenModels.luau` | Внешний вид всех 107 существ и 5 черт |
 | `src/server/Services` | Вся логика и проверки: данные, экономика, базы, кражи, мутации, яйца, rebirth, задания (`QuestService`), события (`EventService`), награды и промокоды (`RewardService`), охрана и гаджеты (`GearService`), обмен (`TradeService`), босс (`BossService`), Луна (`MoonService`), покупки за Robux (`StoreService`) |
 | `src/client` | Интерфейс, анимации, эффекты (`FX`, `SpecimenFX`), звуки (`Sounds`). Денег и шансов клиент не считает, только показывает |
 | `tools/MapBuilder.luau` | Генератор карты → `assets/Map.rbxm` |
@@ -59,9 +59,32 @@ Roblox-игра: покупай существ, ставь их на базу, �
 
 ## Покупки за Robux
 
-Пока номера не вписаны, в окне Store у товаров написано SOON и купить их нельзя.
-1. create.roblox.com → ваша игра → Monetization → **Passes** (4 шт.) и **Developer Products** (4 шт.): создать и назначить цены.
-2. Вписать номера в поле `id` в `src/shared/Config/Products.luau` и собрать заново (или поправить этот модуль прямо в Studio).
+Пока товар не создан в вашей игре на Roblox, на его кнопке написано SOON и купить его нельзя.
+1. Опубликовать игру. create.roblox.com → ваша игра → Monetization → **Developer Products** → Create.
+2. Назвать товар точно как в таблице и назначить цену. Сервер сам найдёт его по названию и включит кнопку (проверка раз в 5 минут).
+3. Если кнопка так и осталась SOON: скопировать номер товара (⋯ → Copy Asset ID) в поле `id` в `src/shared/Config/Products.luau`.
+
+Первые шесть навсегда; их можно продавать и как Passes, тогда номер пропуска вписывается в `id` вручную.
+
+| Название | Что даёт | Советуемая цена, R$ |
+|---|---|---|
+| 2x Money | Your specimens earn twice as much, forever | 249 |
+| VIP | +25% income and a golden VIP tag | 149 |
+| Auto Collect | Cash flies to you from any place on the map | 129 |
+| +4 Platforms | Four extra platforms | 99 |
+| Fast Runner | +15% speed, even while stealing | 129 |
+| Defense Pack | Bear traps, laser door and guard dog | 199 |
+| Pocket Cash | 30 minutes of income | 25 |
+| Cash Case | 3 hours of income | 99 |
+| Cash Vault | 12 hours of income | 299 |
+| Server Luck | x1.5 egg luck for everyone, 15 minutes | 79 |
+| Gadget Pack | 3 Drinks, 3 Hooks and 3 Cloaks | 35 |
+| Mega Shield | +10 minutes of base shield | 45 |
+| Star Pegasus | Эксклюзивное существо | 149 |
+| Royal Griffin | Эксклюзивное существо | 349 |
+| Diamond Dragon | Эксклюзивное существо | 799 |
+
+Эксклюзивных существ нельзя украсть, продать за игровые деньги или пустить в мутацию; они остаются после Rebirth, обменять их можно.
 
 Яйца напрямую за Robux не продаются. Денежные наборы и Server Luck помогают открывать яйца, поэтому игрокам из стран, где платные случайные предметы запрещены, они не показываются (`PolicyService`).
 
@@ -79,3 +102,8 @@ Roblox-игра: покупай существ, ставь их на базу, �
 Существа из яиц (поле `egg` в `Config/Specimens`): больше нигде не встречаются, по четыре на яйцо.
 
 ![Из яиц](docs/egg-specimens.png)
+
+Только за Robux:
+
+![Эксклюзивы](docs/store-specimens.png)
+![Магазин](docs/store.png)

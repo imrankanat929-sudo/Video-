@@ -2551,6 +2551,86 @@ function D.CosmicEgg(b)
 	end
 end
 
+---------------------------------------------------------------- ТОЛЬКО ЗА ROBUX
+function D.StarPegasus(b)
+	local w, s, gold = rgb(255, 250, 255), rgb(232, 218, 250), rgb(255, 210, 80)
+	local bow = { rgb(255, 95, 110), rgb(255, 165, 70), rgb(255, 228, 90), rgb(95, 225, 130), rgb(90, 180, 255), rgb(185, 115, 255) }
+	b.aura = rgb(255, 170, 235)
+	b:ball(v(2.3, 2.3, 3.7), v(0, 2.9, 0.4), w)
+	b:ball(v(1.8, 1.4, 2.8), v(0, 2.4, 0.2), s)
+	b:legs(0.72, 1.2, 0.62, 2.1, w)
+	b:bone(v(0, 3.3, -0.9), v(0, 5, -1.8), 1.3, w)
+	for i = 1, 6 do
+		b:ball(v(0.5, 0.85, 0.95), cf(0, 3.5 + i * 0.42, 0.05 - i * 0.24) * ang(-28, 0, 0), bow[i])
+		b:bone(v((i - 3.5) * 0.17, 3.4, 2), v((i - 3.5) * 0.36, 1.5 + math.abs(i - 3.5) * 0.2, 3.5), 0.4, bow[i], nil, "Tail")
+	end
+	b:wings(3.9, 0.3, 0.8, 1.9, w, nil, rgb(255, 160, 225))
+	b:head(0, 4.8, -1.7)
+	b:ball(v(1.8, 1.75, 1.9), v(0, 5.5, -2), w)
+	b:ball(v(1.25, 1.05, 1.4), v(0, 5.1, -2.9), s)
+	b:eyes(5.75, -2.8, 0.5, 0.56, rgb(190, 100, 255))
+	b:mouth(4.85, -3.5, 0.36)
+	b:gem(0.55, 2.2, cf(0, 6.3, -2.3) * ang(-28, 0, 0), gold, NEON)
+	for _, k in { -1, 1 } do
+		b:ball(v(0.12, 0.14, 0.12), v(k * 0.25, 5.2, -3.55), rgb(200, 150, 190))
+		b:ball(v(0.42, 0.28, 0.2), v(k * 0.68, 5.25, -2.75), rgb(255, 170, 205))
+		b:spike(0.5, 0.9, cf(k * 0.62, 6.2, -1.7) * ang(0, 0, k * -16), w)
+	end
+	for i = 1, 3 do
+		b:ball(v(0.6, 0.55, 0.6), v((i - 2) * 0.42, 6.35, -1.75), bow[i * 2])
+	end
+	b:body()
+	b:orbit(6, 3.2, 3.4, 0.3, rgb(255, 235, 140))
+end
+
+function D.RoyalGriffin(b)
+	local f, br, gold, red = rgb(222, 168, 92), rgb(255, 246, 228), rgb(255, 205, 70), rgb(205, 45, 70)
+	b.aura = gold
+	b:ball(v(2.7, 2.6, 4), v(0, 2.9, 0.6), f)
+	b:ball(v(2.6, 2.8, 2.1), v(0, 3.4, -0.9), br)
+	for i = 0, 2 do
+		b:ball(v(1.9 - i * 0.3, 0.8, 0.7), cf(0, 3.9 - i * 0.6, -1.75 + i * 0.1) * ang(-14, 0, 0), if i == 1 then rgb(240, 222, 190) else br)
+	end
+	b:legs(0.9, 1.3, 0.8, 2, f)
+	b:ball(v(2.8, 1, 2.2), v(0, 3.95, 0.9), red)
+	b:ball(v(2.84, 0.34, 2.3), v(0, 3.7, 0.9), gold, METAL)
+	b:wings(4.4, 0.2, 0.9, 2.9, rgb(196, 128, 62), nil, gold)
+	b:bone(v(0, 3, 2.4), v(0, 4.1, 4), 0.42, f, nil, "Tail")
+	b:ball(v(0.95, 1.1, 0.95), v(0, 4.4, 4.2), rgb(150, 88, 48), nil, "Tail")
+	b:head(0, 4.5, -1.1)
+	b:ball(v(2.3, 2.2, 2.2), v(0, 5.5, -1.5), br)
+	b:eyes(5.75, -2.42, 0.55, 0.54, gold)
+	b:ball(v(1, 0.8, 1.1), v(0, 5.35, -2.65), gold)
+	b:spike(0.62, 0.9, cf(0, 5.1, -3.1) * ang(-160, 0, 0), rgb(240, 165, 45))
+	for _, k in { -1, 1 } do
+		b:ball(v(1, 0.28, 0.5), cf(k * 0.6, 6.15, -2.2) * ang(0, 0, k * 22), rgb(196, 128, 62))
+		b:spike(0.6, 1.2, cf(k * 0.95, 6.1, -1) * ang(20, 0, k * -28), br)
+	end
+	b:cyl(1.7, 0.5, v(0, 6.7, -1.4), gold, METAL)
+	for i = 0, 4 do
+		b:gem(0.42, 0.9, cf(0, 6.8, -1.4) * ang(0, i * 72, 0) * cf(0, 0, -0.68), gold, METAL)
+		b:ball(v(0.26, 0.26, 0.26), (cf(0, 6.72, -1.4) * ang(0, i * 72 + 36, 0) * cf(0, 0, -0.86)).Position, if i % 2 == 0 then red else rgb(80, 170, 255), NEON)
+	end
+	b:body()
+	b:orbit(4, 3.8, 3.6, 0.32, gold)
+end
+
+function D.DiamondDragon(b)
+	local ice, deep, n = rgb(150, 230, 255), rgb(70, 150, 235), rgb(225, 252, 255)
+	b.aura = rgb(150, 235, 255)
+	drake(b, ice, n, rgb(90, 245, 255), deep, Enum.Material.Glass)
+	for _, k in { -1, 1 } do
+		b:gem(0.9, 2, cf(k * 1.05, 4, -0.6) * ang(-10, 0, k * -38), n, NEON)
+	end
+	b:gem(1.1, 1.3, cf(0, 2.8, -1.95) * ang(-10, 0, 0), rgb(90, 245, 255), NEON)
+	b:head(0, 3.5, -1.3)
+	for i = -1, 1 do
+		b:gem(0.5, 1.3 - math.abs(i) * 0.35, cf(i * 0.42, 5.7, -2.3) * ang(-6, 0, i * -20), n, NEON)
+	end
+	b:body()
+	b:orbit(5, 3.8, 3.4, 0.5, rgb(200, 248, 255), Enum.Material.Glass, true)
+end
+
 ---------------------------------------------------------------- НОВОГОДНЕЕ ЯЙЦО
 function D.SnowPal(b)
 	local w, s, red = rgb(245, 250, 255), rgb(205, 228, 250), rgb(235, 62, 74)

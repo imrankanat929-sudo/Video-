@@ -22,6 +22,7 @@ return {
 	GummyBear = "bubbles", SundaeGolem = "quake", CandyDragon = "plasma", SamuraiPanda = "teleport", MimicChest = "quake", Kitsune = "fire",
 	JadeEmperor = "cosmic", LittleReaper = "portal", PumpkinKing = "fire", Cerberus = "fire", EclipseTitan = "beam", NeonRaptor = "gaze",
 	HoloWhale = "teleport", StarWalker = "cosmic", CosmicEgg = "rift",
+	StarPegasus = "cosmic", RoyalGriffin = "fire", DiamondDragon = "frost",
 	SnowPal = "frost", GingerGuy = "bubbles", ReindeerRudy = "cosmic", YetiKing = "frost",
 	MoonBunny = "cosmic", UfoPal = "beam", MeteorGolem = "fire", SaturnCat = "cosmic",
 	ExperimentZero = "rift", BubbleBlob = "bubbles", OmegaPrototype = "beam",

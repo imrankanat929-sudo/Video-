@@ -1,5 +1,6 @@
 local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.Config.GameConfig)
+local Specimens = require(Shared.Config.Specimens)
 local Formulas = require(Shared.Formulas)
 local Format = require(Shared.Format)
 local State = require(script.Parent.Parent.State)
@@ -30,8 +31,11 @@ return function()
 		local armed = 0
 		local sell
 		-- продажа в два нажатия, чтобы не продать случайно
-		sell = Kit.button({ Text = "Sell " .. Format.money(price), Color = C.red, TextSize = 18, Size = UDim2.new(1, -16, 0, 34), Position = UDim2.new(0, 8, 1, -40), Parent = card.frame, OnClick = function()
-			if os.clock() - armed < 2.5 then
+		local exclusive = Specimens.byId[s.id].exclusive
+		sell = Kit.button({ Text = if exclusive then "EXCLUSIVE" else "Sell " .. Format.money(price), Color = if exclusive then C.violet else C.red, TextSize = 18, Size = UDim2.new(1, -16, 0, 34), Position = UDim2.new(0, 8, 1, -40), Parent = card.frame, OnClick = function()
+			if exclusive then
+				Kit.toast("Exclusive specimens can't be sold", "info")
+			elseif os.clock() - armed < 2.5 then
 				armed = 0
 				Kit.call("SellSpecimen", s.u)
 			else

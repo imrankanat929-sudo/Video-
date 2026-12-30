@@ -590,7 +590,17 @@ function Sim.new(options: any?)
 	function methods.UserOwnsGamePassAsync(_, user, pass) return sim.passes[user .. "-" .. pass] == true end
 	function methods.PromptGamePassPurchase(_, _, id) sim.prompted = id end
 	function methods.PromptProductPurchase(_, _, id) sim.prompted = id end
-	function methods.GetProductInfoAsync() return { PriceInRobux = 99 } end
+	sim.products = {} -- номер -> название: товары, созданные в игре
+	function methods.GetProductInfoAsync(_, id)
+		return { Name = sim.products[id], PriceInRobux = 99 }
+	end
+	function methods.GetDeveloperProductsAsync()
+		local list = {}
+		for id, name in sim.products do
+			table.insert(list, { Name = name, DeveloperProductId = id, ProductId = id + 5000 })
+		end
+		return { IsFinished = true, GetCurrentPage = function() return list end }
+	end
 	-- луч: тест задаёт, на каком расстоянии стена
 	function methods.Raycast(_, from, direction)
 		return if sim.wall then { Position = from + direction.Unit * sim.wall } else nil

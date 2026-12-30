@@ -17,6 +17,7 @@ local Mutations = require(Shared.Config.Mutations)
 local Upgrades = require(Shared.Config.Upgrades)
 local Quests = require(Shared.Config.Quests)
 local Gear = require(Shared.Config.Gear)
+local Products = require(Shared.Config.Products)
 local Rewards = require(Shared.Config.Rewards)
 local Remotes = require(Shared.Remotes)
 
@@ -41,6 +42,7 @@ export type Data = {
 	gear: { [string]: boolean },
 	items: { [string]: number },
 	extraPads: number, -- платформы, подаренные геймпассом (входят в pads)
+	owned: { [string]: boolean }, -- покупки навсегда, сделанные как Developer Product
 	receipts: { string }, -- последние покупки за Robux, чтобы не выдать дважды
 }
 
@@ -59,7 +61,7 @@ local function defaults(): Data
 		money = GameConfig.START_MONEY, specimens = {}, nextUid = 1, rebirths = 0,
 		upgrades = {}, pads = GameConfig.START_PADS, index = {}, mutation = nil,
 		stats = { steals = 0, hatched = 0, mutations = 0, earned = 0, bosses = 0 },
-		daily = { day = 0, streak = 0 }, gifts = { day = 0, time = 0, n = 0 }, codes = {}, gear = {}, items = {}, extraPads = 0, receipts = {},
+		daily = { day = 0, streak = 0 }, gifts = { day = 0, time = 0, n = 0 }, codes = {}, gear = {}, items = {}, extraPads = 0, receipts = {}, owned = {},
 	}
 end
 
@@ -154,6 +156,9 @@ function PlayerDataService.sanitize(raw: any): Data
 				d.codes[code] = true
 			end
 		end
+	end
+	for _, p in Products.passes do
+		d.owned[p.key] = if type(raw.owned) == "table" and raw.owned[p.key] == true then true else nil
 	end
 	if type(raw.receipts) == "table" then
 		for _, r in raw.receipts do

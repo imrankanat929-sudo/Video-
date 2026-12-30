@@ -16,7 +16,7 @@ return function()
 	local fill = make("Frame", { Size = UDim2.fromScale(0, 1), BackgroundColor3 = C.green, Parent = bar }, { Kit.corner(16) })
 	local progress = Kit.text({ Text = "", TextSize = 20, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = bar })
 	Kit.text({ Text = "❌ Resets: money, specimens, upgrades", TextSize = 20, TextColor3 = C.red, Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 152), Parent = c })
-	Kit.text({ Text = "✅ Keeps: platforms, collection index, multiplier", TextSize = 20, TextColor3 = C.green, Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 184), Parent = c })
+	Kit.text({ Text = "✅ Keeps: platforms, gear, collection, exclusive specimens", TextSize = 20, TextColor3 = C.green, Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 184), Parent = c })
 	local armed = 0
 	local refresh
 	local button = Kit.button({ Text = "REBIRTH", TextSize = 30, Color = C.pink, Size = UDim2.fromOffset(320, 64), AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6), Parent = c, OnClick = function()

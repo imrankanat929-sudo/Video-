@@ -304,6 +304,10 @@ function Kit.setToast(fn)
 	toast = fn
 end
 
+function Kit.toast(text: string, kind: string)
+	toast(text, kind)
+end
+
 -- Запрос к серверу; сообщения об успехе и ошибке показываются сами.
 function Kit.call(name: string, ...): (boolean, any)
 	local args = table.pack(...)

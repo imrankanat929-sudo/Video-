@@ -180,6 +180,9 @@ function SpecimenService.Init(services)
 		if not s then
 			return false, err
 		end
+		if Specimens.byId[s.id].exclusive then
+			return false, "Exclusive specimens can't be sold"
+		end
 		local price = Formulas.sellPrice(s.id, s.t)
 		SpecimenService.remove(player, uid)
 		S.EconomyService.add(player, price)

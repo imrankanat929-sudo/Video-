@@ -56,6 +56,9 @@ function MutationService.start(player: Player, uidA: number, uidB: number): (boo
 	if not a or not b then
 		return false, errA or errB
 	end
+	if Specimens.byId[a.id].exclusive or Specimens.byId[b.id].exclusive then
+		return false, "Exclusive specimens can't be mutated"
+	end
 	if not S.EconomyService.trySpend(player, Formulas.mutationFee(a, b)) then
 		return false, "Not enough money"
 	end

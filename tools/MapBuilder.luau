@@ -769,8 +769,15 @@ local function buildHQ(map)
 	part(f, "Crown", v(40, 18, 22), at * cf(0, 90, -11), C.wallLight)
 	part(f, "CrownCap", v(43, 2.4, 25), at * cf(0, 100, -11), C.wallDark)
 	part(f, "CrownBand", v(41, 1.4, 23), at * cf(0, 94, -11), C.purple, NEON)
-	cyl(f, "Mast", 2, 30, at * cf(0, 116, -11), C.wallDark)
-	part(f, "MastGlow", v(5, 5, 5), at * cf(0, 132, -11), C.cyan, NEON, { shape = "ball" })
+	-- название над башней: видно с любой точки карты
+	sign(f, "SkyTitle", 150, 58, at * cf(0, 137, -6), { { "STEAL A", rgb(255, 214, 70) }, { "SPECIMEN", C.white } }, C.purple)
+	for _, s in { -1, 1 } do
+		part(f, "SkyPost", v(3, 62, 3), at * cf(s * 17, 131, -9), C.wallDark)
+		part(f, "SkyBeam", v(152, 2, 1.6), at * cf(0, 137 + s * 30.4, -6), if s < 0 then C.cyan else C.pink, NEON, { ghost = true })
+		part(f, "SkyOrb", v(7, 7, 7), at * cf(s * 76, 168, -6), if s < 0 then C.cyan else C.pink, NEON, { shape = "ball", ghost = true })
+	end
+	cyl(f, "Mast", 2, 14, at * cf(0, 174, -9), C.wallDark)
+	part(f, "MastGlow", v(5, 5, 5), at * cf(0, 182, -9), C.cyan, NEON, { shape = "ball" })
 	for _, s in { -1, 1 } do
 		for k = 0, 2 do
 			part(f, "UpperWindow", v(4, 14, 0.6), at * cf(s * (20 + k * 6.5), 62, 5.2), C.cyan, NEON)
@@ -796,11 +803,11 @@ local function buildHQ(map)
 	end
 
 	-- колба над названием
-	cyl(f, "FlaskNeck", 4, 8, at * cf(0, 73, 24), rgb(150, 235, 255), GLASS, { t = 0.3 })
-	cyl(f, "FlaskRim", 5.4, 1.4, at * cf(0, 77.5, 24), C.white)
-	part(f, "FlaskBody", v(12, 12, 12), at * cf(0, 65, 24), rgb(60, 180, 255), NEON, { shape = "ball" })
-	part(f, "FlaskGlass", v(13.6, 13.6, 13.6), at * cf(0, 65, 24), rgb(200, 240, 255), GLASS, { shape = "ball", t = 0.6 })
-	sign(f, "Title", 56, 24, at * cf(0, 46, 25.6), { { "STEAL A", C.white }, { "SPECIMEN", rgb(230, 90, 255) } }, C.purple)
+	cyl(f, "FlaskNeck", 4, 8, at * cf(0, 85.5, 24), rgb(150, 235, 255), GLASS, { t = 0.3 })
+	cyl(f, "FlaskRim", 5.4, 1.4, at * cf(0, 90, 24), C.white)
+	part(f, "FlaskBody", v(12, 12, 12), at * cf(0, 77.5, 24), rgb(60, 180, 255), NEON, { shape = "ball" })
+	part(f, "FlaskGlass", v(13.6, 13.6, 13.6), at * cf(0, 77.5, 24), rgb(200, 240, 255), GLASS, { shape = "ball", t = 0.6 })
+	sign(f, "Title", 84, 36, at * cf(0, 52, 27.3), { { "STEAL A", C.white }, { "SPECIMEN", rgb(230, 90, 255) } }, C.purple)
 
 	-- Хранилище: редкие существа, ассортимент меняется
 	local vault = folder(map, "Vault")
@@ -1391,10 +1398,11 @@ local function buildStart(map)
 		part(f, "GatePost", v(3, 19, 3), gate * cf(s * 15, 10, 0), C.wallDark)
 		part(f, "GateGlow", v(0.8, 15, 0.4), gate * cf(s * 15, 10.4, 1.6), if s < 0 then C.cyan else C.pink, NEON, { ghost = true })
 		part(f, "GateCap", v(4.4, 1.2, 4.4), gate * cf(s * 15, 20, 0), C.wallLight)
-		moving(part(f, "GateOrb", v(3, 3, 3), gate * cf(s * 15, 22.6, 0), if s < 0 then C.cyan else C.pink, NEON, { shape = "ball", ghost = true }), "bob", 1)
+		moving(part(f, "GateOrb", v(3, 3, 3), gate * cf(s * 18.5, 27.8, 2.2), if s < 0 then C.cyan else C.pink, NEON, { shape = "ball", ghost = true }), "bob", 1)
 	end
 	part(f, "GateBeam", v(30, 1.6, 2.4), gate * cf(0, 13.8, 0), C.wallDark)
-	sign(f, "StartSign", 25, 6, gate * cf(0, 18.2, 0), { { "STEAL A SPECIMEN", rgb(255, 214, 70) }, { "THE GAME STARTS HERE", C.white } }, C.purple)
+	sign(f, "StartSign", 37, 11, gate * cf(0, 20.4, 2.2), { { "STEAL A", C.white }, { "SPECIMEN", rgb(255, 214, 70) } }, C.purple)
+	sign(f, "StartNote", 26, 1.9, gate * cf(0, 13.6, 1.4), { { "THE GAME STARTS HERE", C.white } }, C.purple)
 
 	-- доски полукругом: читаются прямо с точки появления
 	local dim = rgb(214, 220, 245)

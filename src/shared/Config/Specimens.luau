@@ -5,6 +5,7 @@
 	shop = true  -> продаётся в обычном магазине
 	hybrid = true -> получается только в лаборатории мутаций
 	egg = id яйца -> выпадает только из этого яйца
+	exclusive = true -> только за Robux: не крадётся, не продаётся, не идёт в мутацию, остаётся после Rebirth
 ]]
 export type Specimen = {
 	id: string,
@@ -17,6 +18,7 @@ export type Specimen = {
 	shop: boolean,
 	hybrid: boolean,
 	egg: string?,
+	exclusive: boolean?,
 	index: number,
 }
 
@@ -149,5 +151,16 @@ add("MoonBunny", "Moon Bunny", "Epic", 300000, 9000, "hop", 0.8, false, "Lunar")
 add("UfoPal", "UFO Pal", "Legendary", 700000, 21000, "hover", 1, false, "Lunar")
 add("MeteorGolem", "Meteor Golem", "Mythical", 2.5e6, 75000, "stomp", 0.5, false, "Lunar")
 add("SaturnCat", "Saturn Cat", "Secret", 35e6, 1.1e6, "prowl", 0.7, false, "Lunar")
+
+-- Только за Robux (Config/Products)
+for _, s in {
+	{ "StarPegasus", "Star Pegasus", "Legendary", 1000, 3000, "prowl", 1.1 },
+	{ "RoyalGriffin", "Royal Griffin", "Mythical", 1000, 15000, "flap", 0.8 },
+	{ "DiamondDragon", "Diamond Dragon", "Secret", 1000, 80000, "flap", 0.7 },
+} :: { any } do
+	add(s[1], s[2], s[3], s[4], s[5], s[6], s[7])
+	byId[s[1]].shop = false
+	byId[s[1]].exclusive = true
+end
 
 return { list = list, byId = byId }

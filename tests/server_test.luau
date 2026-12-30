@@ -171,7 +171,7 @@ test("контент: 30+ видов, модели уникальны, реце�
 		-- яйцо должно быть выгоднее магазина: ожидаемый доход выше, чем у лучшего существа за те же деньги
 		local best, expected = 0, 0
 		for _, s in Specimens.list do
-			if not s.egg and not s.hybrid and s.price <= e.price then
+			if not s.egg and not s.hybrid and not s.exclusive and s.price <= e.price then
 				best = math.max(best, s.income / s.price)
 				best = if s.price > e.price * 0.5 then s.income / s.price else best
 			end
@@ -1237,6 +1237,64 @@ test("Robux: геймпассы, чеки, правила страны", functio
 	a = w.join(1, "Ann")
 	check(w.data(a).pads == pads + 4 and a:GetAttribute("NoRandom") == true, "pads are not given twice")
 	w.clean("store")
+end)
+
+test("Robux: товары находятся по названию, эксклюзивы не теряются", function()
+	local w = boot({})
+	local Products = w.sim.loaded(w.shared.Config.Products, w.ctx)
+	local ids, n = {}, 0
+	for key, p in Products.byKey do
+		n += 1
+		w.sim.products[500 + n] = p.name:upper() -- регистр в кабинете может отличаться
+		ids[key] = 500 + n
+	end
+	local a, b = w.join(1, "Ann"), w.join(2, "Bob")
+	check(w.sim.workspace:GetAttribute("Product_VIP") == nil, "nothing before the search")
+	w.sim.advance(301)
+	for key, id in ids do
+		check(w.sim.workspace:GetAttribute("Product_" .. key) == id, key .. " is found")
+	end
+	local market = w.sim.service("MarketplaceService")
+	local function pay(id, key)
+		local out
+		w.sim.exec({ side = "server" }, function()
+			out = market.ProcessReceipt({ PlayerId = 1, ProductId = ids[key], PurchaseId = id })
+		end)
+		w.sim.advance(8)
+		return out ~= nil and out.Name == "PurchaseGranted"
+	end
+	local d = w.data(a)
+	local walk = a.Character.Humanoid.WalkSpeed
+	check(pay("a", "FastRunner") and math.abs(a.Character.Humanoid.WalkSpeed - walk * 1.15) < 0.01, "fast runner")
+	check(pay("b", "DefensePack") and d.gear.Dog and w.S.BaseService.of(a).model:FindFirstChild("Defense") ~= nil, "defense pack")
+	check(pay("c", "GadgetPack") and d.items.Hook == 3 and d.items.Cloak == 3 and d.items.Speed == 3, "gadgets")
+	w.unshield(a)
+	check(pay("d", "MegaShield") and w.S.BaseService.isShielded(a), "mega shield")
+	w.sim.advance(500)
+	check(w.S.BaseService.isShielded(a), "it is long")
+	w.sim.advance(100)
+	check(not w.S.BaseService.isShielded(a), "it ends")
+	check(pay("e", "Dragon") and d.specimens[1].id == "DiamondDragon", "exclusive specimen")
+	check(w.S.BaseService.of(a).slots[1].model.Root:FindFirstChild("StealPrompt") == nil, "can't be stolen")
+	local uid = d.specimens[1].u
+	check(w.call(a, "SellSpecimen", uid) == false and #d.specimens == 1, "can't be sold")
+	w.S.SpecimenService.grant(a, "Blob")
+	w.give(a, 1e9)
+	check(w.call(a, "StartMutation", uid, d.specimens[2].u) == false and #d.specimens == 2, "can't be mutated")
+	check(w.call(a, "Rebirth") == true and #d.specimens == 1 and d.specimens[1].u == uid, "stays after rebirth")
+	-- нет места: чек ждёт
+	while w.S.SpecimenService.hasRoom(a) do
+		w.S.SpecimenService.grant(a, "Blob")
+	end
+	local full = #d.specimens
+	check(not pay("f", "Pegasus"), "full inventory postpones the receipt")
+	w.S.SpecimenService.remove(a, d.specimens[full].u)
+	check(pay("f", "Pegasus") and d.specimens[full].id == "StarPegasus", "delivered later")
+	w.sim.leave(a)
+	w.sim.advance(3)
+	a = w.join(1, "Ann")
+	check(a:GetAttribute("PassFastRunner") == true and w.data(a).gear.Trap == true and w.data(a).specimens[1].id == "DiamondDragon", "purchases are saved")
+	w.clean("products")
 end)
 
 if only and passed + failed == 0 then
