@@ -236,7 +236,6 @@ local USE = {
 	Speed = function(player: Player)
 		boosted[player] = os.clock() + Gear.SPEED_TIME
 		S.CharacterService.refresh(player)
-		S.StealingService.forgive(player, S.CharacterService.speedOf(player) * Gear.SPEED_TIME * 0.5)
 		return true, "⚡ Run!"
 	end,
 	Cloak = function(player: Player)
@@ -258,9 +257,8 @@ local USE = {
 		if distance < 6 then
 			return false, "Something is in the way"
 		end
-		local from = root.Position;
-		(player.Character :: Model):PivotTo(root.CFrame + look.Unit * distance)
-		S.StealingService.moved(player)
+		local from = root.Position
+		S.GuardService.teleport(player, root.CFrame + look.Unit * distance)
 		S.Net.effectAll("Hook", { from = from, to = root.Position })
 		return true, nil
 	end,

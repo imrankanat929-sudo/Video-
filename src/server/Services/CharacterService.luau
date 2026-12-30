@@ -1,5 +1,6 @@
 -- Персонаж: скорость, оглушение, дубинка для защиты базы.
 local Players = game:GetService("Players")
+local PhysicsService = game:GetService("PhysicsService")
 local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.Config.GameConfig)
 
@@ -8,6 +9,7 @@ local S: any
 
 local stunnedUntil: { [Player]: number } = {}
 local lastSwing: { [Player]: number } = {}
+local GROUP = "Players"
 
 local function humanoidOf(player: Player): Humanoid?
 	local character = player.Character
@@ -77,7 +79,9 @@ function CharacterService.swing(player: Player)
 			end
 		end
 	end
-	if best and not CharacterService.isStunned(best) then
+	-- после оглушения даём уйти, иначе одного игрока можно бить без конца; на вора поблажка не действует
+	local mercy = best and t - (stunnedUntil[best] or -math.huge) < GameConfig.STUN_MERCY and not S.StealingService.isCarrying(best)
+	if best and not mercy and not CharacterService.isStunned(best) then
 		S.StealingService.onHit(best, player)
 		CharacterService.stun(best, root.Position)
 	elseif not best then
@@ -130,6 +134,15 @@ function CharacterService.onCharacter(player: Player, character: Model)
 			player:LoadCharacterAsync()
 		end
 	end)
+	local function group(o: Instance)
+		if o:IsA("BasePart") and o.Parent == character then
+			o.CollisionGroup = GROUP
+		end
+	end
+	character.ChildAdded:Connect(group)
+	for _, o in character:GetChildren() do
+		group(o)
+	end
 	CharacterService.refresh(player)
 	local baton = makeBaton()
 	baton.Activated:Connect(function()
@@ -145,7 +158,7 @@ function CharacterService.onCharacter(player: Player, character: Model)
 		at = (workspace :: any).Map.Spawn.CFrame * CFrame.new(math.random(-4, 4), 3.5, math.random(-4, 4))
 	end
 	if at and character.Parent then
-		character:PivotTo(at)
+		S.GuardService.teleport(player, at)
 	end
 	S.StoreService.dress(player)
 end
@@ -161,11 +174,14 @@ function CharacterService.goHome(player: Player)
 		S.Net.notify(player, "You can't teleport while stealing!", "bad")
 		return
 	end
-	character:PivotTo(at)
+	S.GuardService.teleport(player, at)
 end
 
 function CharacterService.Init(services)
 	S = services
+	-- игроки проходят друг сквозь друга: нельзя сбить с ног читом или перекрыть вход на базу
+	PhysicsService:RegisterCollisionGroup(GROUP)
+	PhysicsService:CollisionGroupSetCollidable(GROUP, GROUP, false)
 	Players.PlayerRemoving:Connect(function(player)
 		stunnedUntil[player] = nil
 		lastSwing[player] = nil

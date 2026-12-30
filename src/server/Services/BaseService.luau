@@ -5,6 +5,7 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local GameConfig = require(Shared.Config.GameConfig)
 local Formulas = require(Shared.Formulas)
 local Format = require(Shared.Format)
+local Remotes = require(Shared.Remotes)
 local Rarities = require(Shared.Config.Rarities)
 local Specimens = require(Shared.Config.Specimens)
 local SpecimenModels = require(Shared.SpecimenModels)
@@ -156,11 +157,17 @@ function BaseService.refreshLook(player: Player)
 	setSign(base, player.DisplayName, if lab > 0 then "LAB LV. " .. lab else "BASE")
 end
 
-function BaseService.setStored(player: Player, s)
-	local base = byPlayer[player]
-	local entry = base and s.s and base.slots[s.s]
-	if entry and entry.uid == s.u then
-		entry.model:SetAttribute("Stored", math.floor(s.c))
+-- Несобранные деньги видит только хозяин: одно сообщение ему вместо сотен атрибутов всему серверу
+function BaseService.sendStored(player: Player)
+	local data = S.PlayerDataService.get(player)
+	local list = {}
+	for _, s in data and data.specimens or {} do
+		if s.s then
+			table.insert(list, { s.u, math.floor(s.c) })
+		end
+	end
+	if #list > 0 then
+		Remotes.event("Stored"):FireClient(player, list)
 	end
 end
 
@@ -202,7 +209,6 @@ function BaseService.refresh(player: Player)
 			base.slots[slot] = entry
 		end
 		entry.model:SetAttribute("Income", Formulas.income(s.id, s.t, mult))
-		entry.model:SetAttribute("Stored", math.floor(s.c))
 	end
 end
 
@@ -244,7 +250,9 @@ end
 
 local function rootOf(player: Player): BasePart?
 	local character = player.Character
-	return character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	-- чит может прислать «не число» или бесконечность: с ними любое сравнение расстояний врёт
+	return if root and root.Position.Magnitude < 20000 then root else nil
 end
 BaseService.rootOf = rootOf
 
@@ -265,8 +273,7 @@ function BaseService.step()
 				local root = other ~= base.owner and rootOf(other)
 				if root and BaseService.contains(base, root.Position) then
 					S.StealingService.cancel(other)
-					local character = other.Character :: Model
-					character:PivotTo(base.origin * CFrame.new(0, 3, 40))
+					S.GuardService.teleport(other, base.origin * CFrame.new(0, 3, 40))
 					S.Net.notify(other, "This base is protected!", "bad")
 				end
 			end

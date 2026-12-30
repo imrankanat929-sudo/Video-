@@ -53,7 +53,7 @@ local LOAD_ATTEMPTS = 8
 local store: any = nil
 local offline = false -- true только в Studio без доступа к DataStore
 
-type Profile = { data: Data, key: string, saving: boolean, closed: boolean, dirty: boolean }
+type Profile = { player: Player, data: Data, key: string, saving: boolean, closed: boolean, dirty: boolean }
 local profiles: { [Player]: Profile } = {}
 
 local function defaults(): Data
@@ -242,7 +242,7 @@ function PlayerDataService.load(player: Player): boolean
 			return false
 		end
 	end
-	local profile = { data = PlayerDataService.sanitize(raw), key = key, saving = false, closed = false, dirty = true }
+	local profile = { player = player, data = PlayerDataService.sanitize(raw), key = key, saving = false, closed = false, dirty = true }
 	profiles[player] = profile
 	if not player.Parent then
 		-- вышел, пока шла загрузка: сразу освобождаем запись
@@ -263,10 +263,13 @@ local function write(profile: Profile, release: boolean): boolean
 		return false -- пока ждали очереди, игрок вышел; последнее слово за release
 	end
 	profile.saving = true
+	local lost = false
 	local ok = retry(if release then 5 else 2, function()
 		store:UpdateAsync(profile.key, function(old)
 			old = old or {}
+			lost = false
 			if not old.lock or old.lock.session ~= SESSION then
+				lost = true
 				warn("[Data] lock lost for " .. profile.key)
 				return nil
 			end
@@ -276,7 +279,11 @@ local function write(profile: Profile, release: boolean): boolean
 		end)
 	end)
 	profile.saving = false
-	return ok
+	if ok and lost and not release then
+		-- запись уже ведёт другой сервер: играть здесь дальше — терять прогресс и давать лазейку для копий существ
+		profile.player:Kick("Your game was opened on another server. Please rejoin.")
+	end
+	return ok and not lost
 end
 
 function PlayerDataService.save(player: Player): boolean

@@ -52,6 +52,7 @@ local function boot(stores, options)
 	end
 	function world.move(p, position)
 		p.Character:PivotTo(CFrame.new(position))
+		S.GuardService.trust(p) -- тест переносит игрока сам, это не чит
 	end
 	function world.home(p) return S.BaseService.of(p).origin.Position + Vector3.new(0, 3, 0) end
 	-- место рядом с первой платформой
@@ -340,7 +341,7 @@ test("кража: отмены и защита от читов", function()
 	w.hold(a, w.promptOf(b, 1), 2.6)
 	check(w.S.StealingService.isCarrying(a), "carrying before the hit")
 	local at = a.Character.HumanoidRootPart.Position
-	b.Character:PivotTo(CFrame.new(at + Vector3.new(0, 0, 5)))
+	w.move(b, at + Vector3.new(0, 0, 5))
 	w.sim.event(b.Backpack["Stun Baton"], "Activated"):fire()
 	w.sim.advance(0.1)
 	check(a.Character.Humanoid.WalkSpeed == 0, "stunned")
@@ -406,6 +407,9 @@ test("дикие существа и хранилище", function()
 	local v = w.sim.workspace.Map.Vault:FindFirstChild("Vault1")
 	check(v ~= nil, "vault stocked")
 	w.give(p, 100000)
+	w.sim.event(v.Root.BuyPrompt, "Triggered"):fire(p)
+	check(#w.data(p).specimens == 1, "no buying from across the map")
+	w.move(p, v.Root.Position + Vector3.new(0, 2, 8))
 	w.sim.event(v.Root.BuyPrompt, "Triggered"):fire(p)
 	check(#w.data(p).specimens == 2 and w.sim.workspace.Map.Vault:FindFirstChild("Vault1") == nil, "vault purchase is one-off")
 	w.sim.advance(301)
@@ -1295,6 +1299,121 @@ test("Robux: товары находятся по названию, эксклю
 	a = w.join(1, "Ann")
 	check(a:GetAttribute("PassFastRunner") == true and w.data(a).gear.Trap == true and w.data(a).specimens[1].id == "DiamondDragon", "purchases are saved")
 	w.clean("products")
+end)
+
+test("защита: скорость, телепорт, полёт, битые координаты, поток запросов", function()
+	local w = boot({})
+	local a, b = w.join(1, "Ann"), w.join(2, "Bob")
+	local function root(p) return p.Character.HumanoidRootPart end
+	local function raw(p, position) p.Character:PivotTo(CFrame.new(position)) end
+	-- честный бег на полной скорости проходит
+	w.move(a, Vector3.new(0, 3, 150))
+	for i = 1, 60 do
+		raw(a, Vector3.new(0, 3, 150 - i * 2))
+		w.sim.advance(0.1)
+	end
+	check(math.abs(root(a).Position.Z - 30) < 0.1, "honest run is not touched")
+	-- провал связи на две секунды прощается
+	w.sim.advance(1)
+	raw(a, Vector3.new(0, 3, 75))
+	w.sim.advance(1)
+	check(math.abs(root(a).Position.Z - 75) < 0.1, "a lag spike is forgiven")
+	-- телепорт через карту
+	raw(a, Vector3.new(0, 3, -150))
+	w.sim.advance(0.6)
+	check(root(a).Position.Z > 60, "teleport is undone")
+	-- скорость втрое больше
+	w.sim.advance(3)
+	local from = root(a).Position
+	for _ = 1, 40 do
+		raw(a, root(a).Position + Vector3.new(7, 0, 0))
+		w.sim.advance(0.1)
+	end
+	check((root(a).Position - from).Magnitude < 190, "speed hack is held back")
+	-- полёт
+	w.sim.advance(3)
+	w.sim.sky = true
+	raw(a, root(a).Position + Vector3.new(0, 60, 0))
+	w.sim.advance(6)
+	check(root(a).Position.Y < 20, "flying is undone")
+	w.sim.sky = false
+	-- портал и Луна не считаются читом
+	w.data(a).rebirths = 1
+	w.sim.advance(1)
+	check(w.call(a, "MoonTravel") == true, "moon")
+	w.sim.advance(2)
+	check(root(a).Position.Y > 1000, "server teleport is trusted")
+	w.call(a, "MoonTravel")
+	w.sim.advance(2)
+	-- кража издалека: удержание начато с другого конца карты, потом прыжок к существу
+	w.S.SpecimenService.grant(b, "Blob")
+	w.unshield(a)
+	w.unshield(b)
+	local prompt = w.promptOf(b, 1)
+	w.move(a, w.home(a))
+	w.sim.event(prompt, "PromptButtonHoldBegan"):fire(a)
+	w.sim.advance(3)
+	raw(a, w.byPad(b))
+	w.sim.event(prompt, "Triggered"):fire(a)
+	check(not w.S.StealingService.isCarrying(a), "no remote stealing")
+	-- честно взял, но с «битой» координатой: добыча возвращается
+	w.move(a, w.byPad(b))
+	w.hold(a, prompt, 2.6)
+	check(w.S.StealingService.isCarrying(a), "honest steal still works")
+	raw(a, Vector3.new(0 / 0, 0 / 0, 0 / 0))
+	w.sim.advance(0.3)
+	raw(a, w.home(a))
+	w.sim.advance(1)
+	check(#w.data(a).specimens == 0 and #w.data(b).specimens == 1, "NaN does not break the check")
+	-- поток запросов
+	local refused = 0
+	for _ = 1, 5 do
+		for _, name in { "EquipBest", "GetState", "CancelSteal", "TradeCancel", "TradeConfirm", "Rebirth", "UnlockPad", "ClaimDaily", "ClaimGift", "ClaimMutation" } do
+			local _, message = w.call(b, name)
+			refused += if message == "Too fast!" then 1 else 0
+		end
+	end
+	check(refused >= 20, "request flood is cut")
+	-- постоянный телепорт заканчивается отключением
+	a:LoadCharacterAsync() -- после «битой» координаты тело испорчено, нужен новый персонаж
+	w.sim.advance(3)
+	for i = 1, 60 do
+		if not a.Parent then break end
+		raw(a, Vector3.new(if i % 2 == 0 then 150 else -150, 3, 0))
+		w.sim.advance(1.1)
+	end
+	check(a.Parent == nil, "persistent cheater is kicked")
+	w.clean("guard")
+end)
+
+test("сохранение: запись перехватил другой сервер", function()
+	local stores = {}
+	local w = boot(stores)
+	local a = w.join(1, "Ann")
+	w.give(a, 5000)
+	stores.StealASpecimen_v1.player_1.lock = { session = "other", time = 1700000000 }
+	local ok
+	w.sim.exec({ side = "server" }, function() ok = w.S.PlayerDataService.save(a) end)
+	w.sim.advance(2)
+	check(ok == false, "save reports the loss")
+	check(a.Parent == nil, "player leaves the stale server")
+	check(stores.StealASpecimen_v1.player_1.lock.session == "other", "the other server's record is untouched")
+end)
+
+test("сеть: накопленные деньги идут хозяину одним сообщением", function()
+	local w = boot({})
+	local a, b = w.join(1, "Ann"), w.join(2, "Bob")
+	for _ = 1, 4 do w.S.SpecimenService.grant(a, "Blob") end
+	w.sim.log = {}
+	w.sim.advance(5)
+	local mine, other = 0, 0
+	for _, l in w.sim.log do
+		if l.remote == "Stored" then
+			if l.player == a then mine += 1 else other += 1 end
+		end
+	end
+	check(mine >= 4 and mine <= 6 and other == 0, "one message a second, owner only: " .. mine .. "/" .. other)
+	w.clean("stored")
 end)
 
 if only and passed + failed == 0 then

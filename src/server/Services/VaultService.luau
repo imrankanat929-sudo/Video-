@@ -48,6 +48,10 @@ function VaultService.restock()
 			if stock[i] ~= model or not S.PlayerDataService.get(player) then
 				return
 			end
+			local root = S.BaseService.rootOf(player)
+			if not root or (root.Position - (prompt.Parent :: BasePart).Position).Magnitude > 20 or not S.GuardService.honest(player) then
+				return -- кнопку «нажал» чит с другого конца карты
+			end
 			local ok, message = S.SpecimenService.purchase(player, id, info.price)
 			if ok then
 				stock[i] = nil :: any

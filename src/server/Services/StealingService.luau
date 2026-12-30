@@ -17,7 +17,7 @@ local S: any
 
 type Carry = {
 	victim: Player?, uid: number?, id: string, trait: string?, model: Model,
-	started: number, lastPosition: Vector3, traveled: number,
+	started: number, lastPosition: Vector3, traveled: number, allowed: number, checked: number,
 }
 local carrying: { [Player]: Carry } = {}
 local holdStart: { [Player]: { prompt: Instance, time: number } } = {}
@@ -66,7 +66,7 @@ local function begin(player: Player, victim: Player?, uid: number?, id: string, 
 	local t = os.clock()
 	carrying[player] = {
 		victim = victim, uid = uid, id = id, trait = trait, model = model,
-		started = t, lastPosition = root.Position, traveled = 0,
+		started = t, lastPosition = root.Position, traveled = 0, allowed = 35, checked = t,
 	}
 	player:SetAttribute("Carrying", SpecimenModels.displayName(id, trait))
 	S.CharacterService.refresh(player)
@@ -110,14 +110,6 @@ function StealingService.moved(player: Player)
 	local c, root = carrying[player], S.BaseService.rootOf(player)
 	if c and root then
 		c.lastPosition = root.Position
-	end
-end
-
--- Запас пути за временное ускорение
-function StealingService.forgive(player: Player, studs: number)
-	local c = carrying[player]
-	if c then
-		c.traveled -= studs
 	end
 end
 
@@ -205,7 +197,7 @@ local function canStart(player: Player, prompt: ProximityPrompt, hold: number): 
 	end
 	local root = S.BaseService.rootOf(player)
 	local spot = (prompt.Parent :: BasePart).Position
-	if not root or (root.Position - spot).Magnitude > GameConfig.STEAL_DISTANCE + 6 then
+	if not root or (root.Position - spot).Magnitude > GameConfig.STEAL_DISTANCE + 6 or not S.GuardService.honest(player) then
 		return false, nil
 	end
 	return true, nil
@@ -226,7 +218,10 @@ local function makePrompt(model: Model, action: string): ProximityPrompt
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = model.PrimaryPart
 	prompt.PromptButtonHoldBegan:Connect(function(player)
-		holdStart[player] = { prompt = prompt, time = os.clock() }
+		-- держать кнопку издалека нельзя
+		local root = S.BaseService.rootOf(player)
+		local near = root and prompt.Parent and (root.Position - (prompt.Parent :: BasePart).Position).Magnitude <= GameConfig.STEAL_DISTANCE + 6
+		holdStart[player] = if near then { prompt = prompt, time = os.clock() } else nil :: any
 	end)
 	return prompt
 end
@@ -304,8 +299,9 @@ function StealingService.step()
 		-- Запас в 35 стадов прощает лаги, но до своей базы на нём не допрыгнуть.
 		c.traveled += ((root.Position - c.lastPosition) * Vector3.new(1, 0, 1)).Magnitude
 		c.lastPosition = root.Position
-		local allowed = (S.CharacterService.speedOf(player) * 1.3 + 2) * (t - c.started) + 35
-		if c.traveled > allowed then
+		c.allowed += (S.CharacterService.speedOf(player) * 1.3 + 2) * (t - c.checked)
+		c.checked = t
+		if c.traveled > c.allowed then
 			StealingService.cancel(player, "The specimen slipped away!")
 		elseif t - c.started > GameConfig.STEAL_TIMEOUT then
 			StealingService.cancel(player, "Too slow! The specimen escaped")

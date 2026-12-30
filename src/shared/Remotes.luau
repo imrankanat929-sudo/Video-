@@ -2,7 +2,7 @@
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local EVENTS = { "State", "Notify", "Effect", "Trade" }
+local EVENTS = { "State", "Notify", "Effect", "Trade", "Stored" }
 local FUNCTIONS = {
 	"GetState", "BuySpecimen", "SellSpecimen", "PlaceSpecimen", "StoreSpecimen", "EquipBest",
 	"OpenEgg", "StartMutation", "ClaimMutation", "BuyUpgrade", "UnlockPad", "Rebirth", "ActivateShield",
@@ -30,6 +30,10 @@ if RunService:IsServer() then
 	folder.Parent = ReplicatedStorage
 else
 	folder = ReplicatedStorage:WaitForChild("Remotes")
+end
+
+function Remotes.folder(): Instance
+	return folder
 end
 
 function Remotes.event(name: string): RemoteEvent

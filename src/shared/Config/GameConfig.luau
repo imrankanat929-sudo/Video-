@@ -34,6 +34,7 @@ local GameConfig = {
 	BATON_RANGE = 9,
 	BATON_COOLDOWN = 1,
 	STUN_TIME = 1.6,
+	STUN_MERCY = 2, -- столько секунд после оглушения дубинка не действует (кроме вора с добычей)
 
 	WALK_SPEED = 20,
 

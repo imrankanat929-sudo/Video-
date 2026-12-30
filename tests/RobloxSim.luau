@@ -31,7 +31,7 @@ end
 
 local EVENTS = {}
 for _, n in { "PlayerAdded", "PlayerRemoving", "CharacterAdded", "Died", "Activated", "MouseEnter", "MouseLeave", "Triggered",
-	"PromptButtonHoldBegan", "RenderStepped", "Heartbeat", "PreSimulation", "Stepped", "Loaded", "AttributeChanged", "InputBegan", "AncestryChanged", "ChildAdded", "Completed", "PromptGamePassPurchaseFinished", "PromptProductPurchaseFinished", "FocusLost" } do
+	"OnServerEvent", "PromptButtonHoldBegan", "RenderStepped", "Heartbeat", "PreSimulation", "Stepped", "Loaded", "AttributeChanged", "InputBegan", "AncestryChanged", "ChildAdded", "Completed", "PromptGamePassPurchaseFinished", "PromptProductPurchaseFinished", "FocusLost" } do
 	EVENTS[n] = true
 end
 
@@ -605,6 +605,12 @@ function Sim.new(options: any?)
 	function methods.Raycast(_, from, direction)
 		return if sim.wall then { Position = from + direction.Unit * sim.wall } else nil
 	end
+	-- земля под ногами есть всегда, пока тест не поднял игрока в небо
+	function methods.Blockcast()
+		return if sim.sky then nil else { Position = roblox.Vector3.zero }
+	end
+	function methods.RegisterCollisionGroup() end
+	function methods.CollisionGroupSetCollidable() end
 	function methods.IsServer() return current == nil or current.side == "server" end
 	function methods.IsStudio() return sim.studio end
 	function methods.GetServerTimeNow() return (options.epoch or 1.7e9) + sim.time end

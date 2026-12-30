@@ -95,7 +95,7 @@ function EventService.collect(crystals: { BasePart })
 		if root then
 			for i = #crystals, 1, -1 do
 				local c = crystals[i]
-				if (c.Position - root.Position).Magnitude < CRYSTAL_REACH then
+				if (c.Position - root.Position).Magnitude < CRYSTAL_REACH and S.GuardService.honest(player) then
 					table.remove(crystals, i)
 					local amount = EventService.crystalReward(player)
 					S.EconomyService.add(player, amount)

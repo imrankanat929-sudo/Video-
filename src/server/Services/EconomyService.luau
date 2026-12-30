@@ -77,11 +77,11 @@ function EconomyService.collect(player: Player, only: any?, quiet: boolean?): nu
 		if (not only or only == s) and s.c >= 1 then
 			total += s.c
 			s.c = 0
-			S.BaseService.setStored(player, s)
 		end
 	end
 	total = math.floor(total)
 	if total > 0 then
+		S.BaseService.sendStored(player)
 		EconomyService.add(player, total)
 		if not only and not quiet then
 			S.Net.effect(player, "Collect", { amount = total })
@@ -125,9 +125,9 @@ function EconomyService.tick(player: Player, dt: number)
 		-- пока существо несёт вор, дохода нет
 		if s.s and not S.SpecimenService.isLocked(player, s.u) then
 			s.c = math.min(s.c + Formulas.income(s.id, s.t, mult) * dt, GameConfig.MAX_MONEY)
-			S.BaseService.setStored(player, s)
 		end
 	end
+	S.BaseService.sendStored(player)
 	player:SetAttribute("Income", EconomyService.incomePerSecond(player))
 end
 

@@ -22,14 +22,17 @@ local SpecimenFX = require(script.Parent.Parent.SpecimenFX)
 local Sounds = require(script.Parent.Parent.Sounds)
 local State = require(script.Parent.Parent.State)
 local Kit = require(script.Parent.Parent.UI.Kit)
+local Quality = require(script.Parent.QualityController)
+local Remotes = require(Shared.Remotes)
 
 local player = Players.LocalPlayer
 local cf, ang = CFrame.new, CFrame.Angles
 local sin, cos = math.sin, math.cos
 
-local ROOT_RANGE, LIMB_RANGE = 150, 75
+local BEHIND = 30 -- всё, что дальше и за спиной камеры, не двигаем
 local FX_RANGE, FX_GAP = 60, 0.7 -- способности: дальность и пауза между любыми двумя (бережём телефоны)
 local GREET_RANGE = 13
+local SMALL = 0.8 -- детали меньше этого вдали не видны, и мы их не рисуем
 
 local SpecimenController = {}
 
@@ -40,6 +43,7 @@ type Entry = {
 	pos: Vector3, goal: Vector3?, yaw: number, yawGoal: number, roam: number, actUntil: number, greeted: boolean, landed: boolean,
 	guard: CFrame?, -- место будки, если это сторожевой пёс
 	jumpAt: number, sinkAt: number, sinkDepth: number, blinkAt: number, closed: boolean, wideUntil: number, eyeScale: number, nextFx: number,
+	small: { BasePart }, tiny: boolean, -- мелкие детали и спрятаны ли они сейчас
 }
 local entries: { [Model]: Entry } = {}
 
@@ -137,6 +141,7 @@ local function add(instance: Instance)
 		guard = if model.Name == "GuardDog" then root.CFrame else nil,
 		pos = Vector3.zero, yaw = 0, yawGoal = 0, roam = if display then 0 else math.clamp(2.6 - height * 0.2, 0.7, 1.7), actUntil = now + 1 + math.random() * 3, greeted = false, landed = display,
 		jumpAt = 0, sinkAt = 0, sinkDepth = 0, blinkAt = now + math.random() * 4, closed = false, wideUntil = 0, eyeScale = 1, nextFx = now + 4 + math.random() * 10,
+		small = {}, tiny = false,
 	}
 	local volume = 0
 	for _, p in model:GetChildren() do
@@ -147,6 +152,9 @@ local function add(instance: Instance)
 			elseif mesh and not entry.rig.custom and p.Name == "Part" and p.Size.X * p.Size.Y * p.Size.Z > volume then
 				volume = p.Size.X * p.Size.Y * p.Size.Z
 				entry.chest = mesh
+			end
+			if math.max(p.Size.X, p.Size.Y, p.Size.Z) < SMALL then
+				table.insert(entry.small, p)
 			end
 			if p:GetAttribute("Hue") then
 				table.insert(entry.hues, p)
@@ -283,14 +291,17 @@ function SpecimenController.step()
 	if not camera then
 		return
 	end
-	local eye = camera.CFrame.Position
+	local eye, look = camera.CFrame.Position, camera.CFrame.LookVector
+	local rootRange, limbRange, smallRange = Quality.ROOT[Quality.level], Quality.LIMB[Quality.level], Quality.SMALL[Quality.level]
 	local now = os.clock()
 	local dt = math.clamp(now - lastStep, 0, 0.1)
 	lastStep = now
 	local character = player.Character
 	local mine = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local me = mine and mine.Position
+	local index = 0
 	for _, e in entries do
+		index += 1
 		-- сторожевой пёс: сервер шлёт точку, сюда добегаем плавно
 		if e.guard then
 			local follow = e.model:GetAttribute("Follow") :: CFrame?
@@ -299,10 +310,24 @@ function SpecimenController.step()
 		local position = if e.carried then e.root.Position else e.origin.Position
 		local distance = (position - eye).Magnitude
 		if e.aura and frame % 15 == 0 then
-			e.aura.Enabled = distance < LIMB_RANGE
+			e.aura.Enabled = distance < limbRange
 		end
-		if distance > ROOT_RANGE then
+		-- запас в 10 стадов, чтобы на границе не мигало
+		local tiny = distance > (if e.tiny then smallRange - 10 else smallRange)
+		if tiny ~= e.tiny then
+			e.tiny = tiny
+			for _, p in e.small do
+				p.LocalTransparencyModifier = if tiny then 1 else 0
+			end
+		end
+		if distance > rootRange then
 			continue
+		end
+		if now - e.born > 1 and not e.carried then
+			-- за спиной не видно вовсе, а вдали хватает 15 кадров в секунду; модели чередуются, чтобы не было рывков
+			if (distance > BEHIND and (position - eye):Dot(look) < 0) or (distance > limbRange and (frame + index) % 4 ~= 0) then
+				continue
+			end
 		end
 		local t = now * e.speed + e.phase
 		local stride = 0
@@ -328,7 +353,7 @@ function SpecimenController.step()
 						end
 					end
 				end
-				if distance < LIMB_RANGE then
+				if distance < limbRange then
 					stride = behave(e, now, dt, me, distance)
 					if e.guard and e.model:GetAttribute("Follow") then
 						stride, e.yaw = 1, 0
@@ -349,7 +374,7 @@ function SpecimenController.step()
 			e.root.CFrame = e.origin * cf(e.pos.X, lift, e.pos.Z) * ang(0, e.yaw, 0) * ang(pitch, 0, 0) * Poses.body(e.rig, t, e.stride, k)
 		end
 		-- мелкие движения через кадр: на телефоне это заметно дешевле
-		if distance < LIMB_RANGE and frame % 2 == 0 then
+		if distance < limbRange and frame % 2 == 0 then
 			animate(e, now, t, stride, k, me)
 		end
 	end
@@ -395,6 +420,19 @@ function SpecimenController.start()
 	State.onChange(function()
 		for model in entries do
 			updatePrompt(model)
+		end
+	end)
+	-- накопленные деньги приходят одним списком; пишем их в атрибуты только у себя
+	Remotes.event("Stored").OnClientEvent:Connect(function(list)
+		local stored = {}
+		for _, item in list do
+			stored[item[1]] = item[2]
+		end
+		for model in entries do
+			local value = model:GetAttribute("Owner") == player.UserId and stored[model:GetAttribute("Uid")]
+			if value then
+				model:SetAttribute("Stored", value)
+			end
 		end
 	end)
 	RunService.RenderStepped:Connect(SpecimenController.step)

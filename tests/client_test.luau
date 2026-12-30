@@ -406,6 +406,7 @@ frames(10)
 check(gui.BossHolder.Visible, "boss bar")
 shot("boss")
 me.Character:PivotTo(CFrame.new(sim.workspace.Map.EventZone.Boss.PrimaryPart.Position + Vector3.new(0, 3, -12)))
+S.GuardService.trust(me)
 sim.advance(8.5)
 frames(5)
 while S.BossService.isAlive() do
@@ -418,6 +419,7 @@ frames(5)
 check(not gui.BossHolder.Visible, "boss bar hides")
 data().rebirths = 1
 me.Character:PivotTo(CFrame.new(sim.workspace.Map.MoonGate.Exit.Position))
+S.GuardService.trust(me)
 sim.event(sim.workspace.Map.MoonGate.Gate.MoonPrompt, "Triggered"):fire(me)
 sim.advance(1)
 frames(5)
@@ -454,6 +456,7 @@ local thief = bots[2]
 S.BaseService.of(thief).shieldUntil = 0
 sim.advance(0.5)
 me.Character:PivotTo(CFrame.new((S.BaseService.of(thief).model.Pads.Pad1.Top.CFrame * CFrame.new(0, 2, -5)).Position))
+S.GuardService.trust(me)
 sim.advance(0.3)
 local prompt = S.BaseService.of(thief).slots[1].model.Root.StealPrompt
 check(prompt.Enabled, "steal prompt is visible on others' bases")
@@ -481,11 +484,13 @@ do
 	end
 	State.goal = "Base"
 	me.Character:PivotTo(CFrame.new(0, 3, 160))
+	S.GuardService.trust(me)
 	frames(5)
 	check(lit() > 6, "guide arrows are shown")
 	sim.advance(0.3)
 	check(gui.HomeMarker.Enabled and gui.HomeMarker.Adornee == base.model.Origin, "own base is marked")
 	me.Character:PivotTo(S.BaseService.spawnCFrame(me))
+	S.GuardService.trust(me)
 	frames(5)
 	sim.advance(0.3)
 	check(not gui.HomeMarker.Enabled, "marker hides at the base")
@@ -539,6 +544,7 @@ do
 	check(gui.RevengeHolder.Visible, "revenge button")
 	click(gui.RevengeHolder.Revenge)
 	me.Character:PivotTo(CFrame.new(0, 3, 160))
+	S.GuardService.trust(me)
 	frames(5)
 	local lit = 0
 	for _, a in sim.workspace.Guide:GetChildren() do
@@ -688,5 +694,18 @@ if outDir then
 	end
 	fs.writeFile(outDir .. "/poses.json", serde.encode("json", poses))
 end
+do
+	local Quality = sim.loaded(client.Controllers.QualityController, cctx)
+	local Lighting = sim.service("Lighting")
+	for _ = 1, 240 do -- 20 кадров в секунду
+		sim.advance(1 / 20)
+		sim.event(RunService, "RenderStepped"):fire(1 / 20)
+	end
+	check(Quality.level == 3 and Lighting.GlobalShadows == false, "slow device gets simpler graphics")
+	Quality.set(1)
+	check(Lighting.GlobalShadows == true, "shadows are back")
+	noErrors("quality")
+end
+
 print(`\n{passed} passed, {failed} failed`)
 process.exit(if failed > 0 then 1 else 0)

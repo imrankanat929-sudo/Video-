@@ -7,7 +7,8 @@ local Players = game:GetService("Players")
 local Remotes = require(game:GetService("ReplicatedStorage").Shared.Remotes)
 
 local Net = {}
-local lastCall: { [Player]: { [string]: number } } = {}
+local MAX_CALLS = 30 -- в секунду от одного игрока
+local lastCall: { [Player]: { [any]: number } } = {}
 
 local function validArg(value, expected: string): boolean
 	if type(value) ~= expected then
@@ -38,6 +39,14 @@ function Net.handle(name: string, argTypes: { string }, cooldown: number, handle
 			lastCall[player] = calls
 		end
 		local now = os.clock()
+		-- общий предел на все вызовы сразу: поток запросов не должен тормозить сервер
+		if now - (calls[1] or 0) >= 1 then
+			calls[1], calls[2] = now, 0
+		end
+		calls[2] += 1
+		if calls[2] > MAX_CALLS then
+			return false, "Too fast!"
+		end
 		if calls[name] and now - calls[name] < cooldown then
 			return false, "Too fast!"
 		end
@@ -70,6 +79,12 @@ function Net.effectAll(name: string, payload: any?)
 end
 
 function Net.Init()
+	-- события идут только от сервера; присланное клиентом сразу выбрасываем, чтобы не копилась очередь
+	for _, o in Remotes.folder():GetChildren() do
+		if o:IsA("RemoteEvent") then
+			o.OnServerEvent:Connect(function() end)
+		end
+	end
 	Players.PlayerRemoving:Connect(function(player)
 		lastCall[player] = nil
 	end)

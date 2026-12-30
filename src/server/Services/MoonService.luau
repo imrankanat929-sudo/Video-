@@ -38,14 +38,14 @@ function MoonService.travel(player: Player): (boolean, string?)
 	end
 	if there[player] then
 		MoonService.left(player)
-		character:PivotTo(map().MoonGate.Exit.CFrame)
+		S.GuardService.teleport(player, map().MoonGate.Exit.CFrame)
 	else
 		if data.rebirths < NEED then
 			return false, `🌙 The Moon opens at Rebirth {NEED}`
 		end
 		there[player] = true
 		player:SetAttribute("OnMoon", true)
-		character:PivotTo(map().Moon.Arrival.CFrame)
+		S.GuardService.teleport(player, map().Moon.Arrival.CFrame)
 	end
 	S.CharacterService.refresh(player)
 	return true
