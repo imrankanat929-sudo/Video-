@@ -92,6 +92,7 @@ Roblox-игра: покупай существ, ставь их на базу, �
 ![Новые окна](docs/update-ui.jpg)
 
 ![Старт](docs/start.png)
+![Башня](docs/tower.png)
 ![Карта](docs/map.png)
 ![Существа](docs/specimens.png)
 
