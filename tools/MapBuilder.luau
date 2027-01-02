@@ -127,7 +127,8 @@ local function sign(parent, name, w, h, at, lines, frame)
 		g.Name = face.Name
 		g.Face = face
 		g.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
-		g.PixelsPerStud = 30
+		-- Roblox не рисует TextScaled крупнее 100 px: плотность подбираем под высоту строки
+		g.PixelsPerStud = math.min(30, 100 / (h * 0.9 / #lines))
 		g.LightInfluence = 0
 		g.Parent = board
 		for i, line in lines do
@@ -148,6 +149,71 @@ local function sign(parent, name, w, h, at, lines, frame)
 		end
 	end
 	return board
+end
+
+-- Объёмные буквы: ломаные линии на сетке шириной w и высотой 6
+local GLYPHS = {
+	S = { w = 3.4, { { 3.4, 5.2 }, { 2.5, 6 }, { 0.9, 6 }, { 0, 5.1 }, { 0, 4 }, { 0.8, 3.2 }, { 2.6, 2.8 }, { 3.4, 2 }, { 3.4, 0.9 }, { 2.5, 0 }, { 0.9, 0 }, { 0, 0.8 } } },
+	T = { w = 3.6, { { 0, 6 }, { 3.6, 6 } }, { { 1.8, 6 }, { 1.8, 0 } } },
+	E = { w = 2.9, { { 2.9, 6 }, { 0, 6 }, { 0, 0 }, { 2.9, 0 } }, { { 0, 3 }, { 2.4, 3 } } },
+	A = { w = 3.8, { { 0, 0 }, { 1.5, 6 }, { 2.3, 6 }, { 3.8, 0 } }, { { 0.7, 1.9 }, { 3.1, 1.9 } } },
+	L = { w = 2.8, { { 0, 6 }, { 0, 0 }, { 2.8, 0 } } },
+	P = { w = 3.3, { { 0, 0 }, { 0, 6 }, { 2.3, 6 }, { 3.3, 5.2 }, { 3.3, 3.5 }, { 2.3, 2.6 }, { 0, 2.6 } } },
+	C = { w = 3.3, { { 3.3, 5 }, { 2.4, 6 }, { 1, 6 }, { 0, 5 }, { 0, 1 }, { 1, 0 }, { 2.4, 0 }, { 3.3, 1 } } },
+	I = { w = 0, { { 0, 0 }, { 0, 6 } } },
+	M = { w = 4.4, { { 0, 0 }, { 0.3, 6 }, { 2.2, 2.4 }, { 4.1, 6 }, { 4.4, 0 } } },
+	N = { w = 3.4, { { 0, 0 }, { 0, 6 }, { 3.4, 0 }, { 3.4, 6 } } },
+}
+local STROKE, GAP, SPACE = 1.5, 2.35, 2.6
+
+--[[
+	Надпись из деталей: светящееся лицо и тёмный толстый контур. Читается издалека на любой графике,
+	потому что это не текст интерфейса. at: середина строки, лицо в +Z; h: высота буквы; tone(i, n): цвет.
+]]
+local function letters(parent, text, h, at, tone, edge)
+	local k = h / (6 + STROKE)
+	local total = -GAP
+	for ch in text:gmatch(".") do
+		total += if ch == " " then SPACE else GLYPHS[ch].w + GAP
+	end
+	local quiet = function()
+		return { ghost = true, noShadow = true }
+	end
+	local x, n = -total / 2, 0
+	local count = #text:gsub(" ", "")
+	for ch in text:gmatch(".") do
+		if ch == " " then
+			x += SPACE
+			continue
+		end
+		local g = GLYPHS[ch]
+		n += 1
+		-- буквы слегка пляшут
+		local wave = if n % 2 == 0 then 1 else -1
+		local base = at * cf((x + g.w / 2) * k, wave * 0.16 * k, 0) * ang(0, 0, wave * -2)
+		local color = tone(n, count)
+		for _, line in g do
+			if type(line) ~= "table" then
+				continue
+			end
+			for i, p in line do
+				local a = v((p[1] - g.w / 2) * k, (p[2] - 3) * k, 0)
+				local function layer(name, d, depth, z, c, material)
+					cyl(parent, name, d, depth, base * cf(a.X, a.Y, z) * ang(90, 0, 0), c, material, quiet())
+					local q = line[i + 1]
+					if q then
+						local b = v((q[1] - g.w / 2) * k, (q[2] - 3) * k, 0)
+						local mid, dir = (a + b) / 2, b - a
+						part(parent, name, v(dir.Magnitude, d, depth), base * cf(mid.X, mid.Y, z) * CFrame.Angles(0, 0, math.atan2(dir.Y, dir.X)), c, material, quiet())
+					end
+				end
+				layer("Letter", STROKE * k, 1.6 * k, 0.9 * k, color, NEON)
+				layer("LetterEdge", (STROKE + 1.15) * k, 1.8 * k, 0, edge, PLASTIC)
+			end
+		end
+		x += g.w + GAP
+	end
+	return total * k
 end
 
 local function prompt(p, name, action, object, hold: number?)
@@ -770,11 +836,18 @@ local function buildHQ(map)
 	part(f, "CrownCap", v(43, 2.4, 25), at * cf(0, 100, -11), C.wallDark)
 	part(f, "CrownBand", v(41, 1.4, 23), at * cf(0, 94, -11), C.purple, NEON)
 	-- название над башней: видно с любой точки карты
-	sign(f, "SkyTitle", 150, 58, at * cf(0, 137, -6), { { "STEAL A", rgb(255, 214, 70) }, { "SPECIMEN", C.white } }, C.purple)
+	local ink = rgb(16, 6, 36)
+	local function gold(i, n)
+		return rgb(255, 226, 70):Lerp(rgb(255, 150, 30), (i - 1) / (n - 1))
+	end
+	local function candy(i, n)
+		return rgb(255, 80, 190):Lerp(rgb(90, 220, 255), (i - 1) / (n - 1))
+	end
+	letters(f, "STEAL A", 29, at * cf(0, 151, -3), gold, ink)
+	letters(f, "SPECIMEN", 29, at * cf(0, 119, -3), candy, ink)
 	for _, s in { -1, 1 } do
 		part(f, "SkyPost", v(3, 62, 3), at * cf(s * 17, 131, -9), C.wallDark)
-		part(f, "SkyBeam", v(152, 2, 1.6), at * cf(0, 137 + s * 30.4, -6), if s < 0 then C.cyan else C.pink, NEON, { ghost = true })
-		part(f, "SkyOrb", v(7, 7, 7), at * cf(s * 76, 168, -6), if s < 0 then C.cyan else C.pink, NEON, { shape = "ball", ghost = true })
+		part(f, "SkyRail", v(150, 2.4, 2.4), at * cf(0, 135 + s * 16, -8), C.wallDark, nil, { ghost = true })
 	end
 	cyl(f, "Mast", 2, 14, at * cf(0, 174, -9), C.wallDark)
 	part(f, "MastGlow", v(5, 5, 5), at * cf(0, 182, -9), C.cyan, NEON, { shape = "ball" })
@@ -807,7 +880,16 @@ local function buildHQ(map)
 	cyl(f, "FlaskRim", 5.4, 1.4, at * cf(0, 90, 24), C.white)
 	part(f, "FlaskBody", v(12, 12, 12), at * cf(0, 77.5, 24), rgb(60, 180, 255), NEON, { shape = "ball" })
 	part(f, "FlaskGlass", v(13.6, 13.6, 13.6), at * cf(0, 77.5, 24), rgb(200, 240, 255), GLASS, { shape = "ball", t = 0.6 })
-	sign(f, "Title", 84, 36, at * cf(0, 52, 27.3), { { "STEAL A", C.white }, { "SPECIMEN", rgb(230, 90, 255) } }, C.purple)
+-- вывеска на фасаде: объёмные буквы на щите с бегущими лампочками
+	part(f, "TitleGlow", v(112, 39, 0.8), at * cf(0, 51.5, 26.6), C.pink, NEON, { ghost = true })
+	part(f, "TitleBoard", v(110, 37, 1.4), at * cf(0, 51.5, 26.8), rgb(38, 18, 84), nil, { ghost = true })
+	letters(f, "STEAL A", 15, at * cf(0, 59.6, 28.6), gold, rgb(10, 4, 24))
+	letters(f, "SPECIMEN", 15, at * cf(0, 43.6, 28.6), candy, rgb(10, 4, 24))
+	for i = 0, 10 do
+		for _, s in { -1, 1 } do
+			part(f, "TitleBulb", v(1.8, 1.8, 1.8), at * cf(-52.5 + i * 10.5, 51.5 + s * 17.2, 27.8), if i % 2 == 0 then C.yellow else C.cyan, NEON, { shape = "ball", ghost = true })
+		end
+	end
 
 	-- Хранилище: редкие существа, ассортимент меняется
 	local vault = folder(map, "Vault")

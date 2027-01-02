@@ -87,7 +87,7 @@ local function partJson(p, at)
 					table.insert(lines, { t = l.Text, c = hex(l.TextColor3), x = l.Position.X.Scale, y = l.Position.Y.Scale, w = l.Size.X.Scale, h = l.Size.Y.Scale, a = l.TextXAlignment.Name })
 				end
 			end
-			table.insert(out.gui, { face = g2.Name, lines = lines })
+			table.insert(out.gui, { face = g2.Name, pps = g2.PixelsPerStud, lines = lines })
 		end
 	end
 	return out

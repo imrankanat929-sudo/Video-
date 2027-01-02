@@ -40,7 +40,7 @@ const M4=a=>new T.Matrix4().set(a[3],a[4],a[5],a[0],a[6],a[7],a[8],a[1],a[9],a[1
 function build(parts){const g=new T.Group();for(const p of parts){const m=new T.Mesh(geo[p.k],mat(p));let s=p.s;if(p.k=="cyl"){const d=Math.min(s[1],s[2]);s=[s[0],d,d]}
  m.matrixAutoUpdate=false;m.matrix.copy(M4(p.m).multiply(new T.Matrix4().makeScale(...s)));m.castShadow=p.mat!="Neon"&&p.t<.3;m.receiveShadow=p.mat!="Neon";g.add(m);
  for(const u of p.gui??[]){const c=document.createElement("canvas"),k=30;c.width=p.s[0]*k;c.height=p.s[1]*k;const x=c.getContext("2d");x.textBaseline="middle";x.lineJoin="round";
-  for(const l of u.lines){let f=l.h*c.height*.95;const w=l.w*c.width;x.font=f+"px Luckiest,'Noto Color Emoji'";const mw=x.measureText(l.t).width;if(mw>w){f*=w/mw;x.font=f+"px Luckiest,'Noto Color Emoji'"}
+  for(const l of u.lines){let f=Math.min(l.h*c.height*.95,100*k/(u.pps??30));const w=l.w*c.width;x.font=f+"px Luckiest,'Noto Color Emoji'";const mw=x.measureText(l.t).width;if(mw>w){f*=w/mw;x.font=f+"px Luckiest,'Noto Color Emoji'"}
    x.textAlign=l.a.toLowerCase();const X=l.x*c.width+(l.a=="Center"?w/2:l.a=="Right"?w:0),Y=(l.y+l.h/2)*c.height+f*.06;x.lineWidth=f*.14;x.strokeStyle="#0c0c16";x.strokeText(l.t,X,Y);x.fillStyle=l.c;x.fillText(l.t,X,Y)}
   const t=new T.CanvasTexture(c);t.colorSpace=T.SRGBColorSpace;t.anisotropy=8;const q=new T.Mesh(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:t,transparent:true}));const back=u.face=="Back";
   const Q=M4(p.m).multiply(new T.Matrix4().makeTranslation(0,0,(back?1:-1)*(p.s[2]/2+.05)));if(!back)Q.multiply(new T.Matrix4().makeRotationY(Math.PI));Q.multiply(new T.Matrix4().makeScale(p.s[0],p.s[1],1));q.matrixAutoUpdate=false;q.matrix.copy(Q);g.add(q)}}return g}
