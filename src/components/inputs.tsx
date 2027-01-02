@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { Pressable, StyleSheet, TextInput, View, type TextInputProps } from 'react-native';
 
+import { MAX_PASSWORD_LENGTH } from '@/auth/password';
+import { useStrings } from '@/i18n';
 import { fonts, NO_OUTLINE, radius, space, TOUCH, useColors } from '@/theme';
 
 import { AppText } from './app-text';
@@ -102,6 +104,44 @@ export function Field({ label, style, ...props }: FieldProps) {
   );
 }
 
+interface PasswordFieldProps extends FieldProps {
+  hint?: string;
+  /** Для нового пароля телефон предложит придумать и запомнить надёжный. */
+  isNew?: boolean;
+}
+
+export function PasswordField({ hint, isNew = false, ...props }: PasswordFieldProps) {
+  const colors = useColors();
+  const s = useStrings();
+  const [visible, setVisible] = useState(false);
+  return (
+    <View style={styles.password}>
+      <Field
+        secureTextEntry={!visible}
+        autoCapitalize="none"
+        autoCorrect={false}
+        autoComplete={isNew ? 'new-password' : 'current-password'}
+        textContentType={isNew ? 'newPassword' : 'password'}
+        maxLength={MAX_PASSWORD_LENGTH}
+        {...props}
+      />
+      {hint ? (
+        <AppText variant="small" secondary>
+          {hint}
+        </AppText>
+      ) : null}
+      <AppText
+        variant="smallStrong"
+        color={colors.accentText}
+        accessibilityRole="button"
+        onPress={() => setVisible(!visible)}
+      >
+        {visible ? s.account.hidePassword : s.account.showPassword}
+      </AppText>
+    </View>
+  );
+}
+
 export function FieldError({ children }: { children: string }) {
   const colors = useColors();
   return (
@@ -112,6 +152,7 @@ export function FieldError({ children }: { children: string }) {
 }
 
 const styles = StyleSheet.create({
+  password: { gap: space.sm },
   segmented: { flexDirection: 'row', borderRadius: radius.md, padding: 4 },
   segment: {
     flex: 1,

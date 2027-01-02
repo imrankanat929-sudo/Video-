@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex" />
+    <title>ESEP: администратор</title>
+    <link rel="stylesheet" href="/admin/admin.css" />
+    <script type="module" src="/admin/admin.js"></script>
+  </head>
+  <body>
+    <header><strong>ESEP</strong> <span>Администратор</span> <button id="logout" hidden>Выйти</button></header>
+    <main>
+      <p id="message" role="status"></p>
+      <form id="login" hidden>
+        <h1>Вход</h1>
+        <label>Почта или телефон <input name="contact" autocomplete="username" required maxlength="254" /></label>
+        <label>Пароль <input name="password" type="password" autocomplete="current-password" required maxlength="128" /></label>
+        <button>Войти</button>
+      </form>
+      <div id="panel" hidden>
+        <section>
+          <h1>Подозрительные попытки</h1>
+          <label class="inline"><input id="all" type="checkbox" /> показать все события</label>
+          <div class="scroll"><table><thead><tr><th>Время</th><th>Событие</th><th>Аккаунт</th><th>IP-адрес</th><th>Устройство</th></tr></thead><tbody id="events"></tbody></table></div>
+          <button id="more-events" hidden>Показать ещё</button>
+        </section>
+        <section>
+          <h1>Пользователи</h1>
+          <label>Поиск <input id="search" type="search" maxlength="100" /></label>
+          <div class="scroll"><table><thead><tr><th>Аккаунт</th><th>Создан</th><th>Последний вход</th><th>Доступ</th></tr></thead><tbody id="users"></tbody></table></div>
+          <button id="more-users" hidden>Показать ещё</button>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>
