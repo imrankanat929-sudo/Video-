@@ -2,6 +2,7 @@
 import { normalizeContact } from '../../src/auth/contact.ts';
 import { createAccounts } from './accounts.ts';
 import { openDatabase } from './database.ts';
+import { dropPrivileges } from './privileges.ts';
 
 const [command, value = ''] = process.argv.slice(2);
 const role = command === 'make-admin' ? 'admin' : command === 'remove-admin' ? 'user' : null;
@@ -12,7 +13,9 @@ if (!role || !contact) {
   process.exit(1);
 }
 
-const db = openDatabase(process.env.DATABASE_PATH?.trim() || '/data/esep.db');
+const path = process.env.DATABASE_PATH?.trim() || '/data/esep.db';
+dropPrivileges(path);
+const db = openDatabase(path);
 const accounts = createAccounts({ db, appUrl: '', send: () => {}, now: Date.now });
 if (!accounts.setRole(contact.value, role)) {
   console.error(`Аккаунта ${contact.value} нет. Сначала зарегистрируйтесь в приложении.`);

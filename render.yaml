@@ -1,0 +1,28 @@
+# Настройки хостинга Render. Секреты с пометкой sync: false вводятся в панели Render и в git не попадают.
+services:
+  - type: web
+    name: esep
+    runtime: docker
+    plan: starter
+    region: frankfurt
+    branch: claude/intelligent-clarke-iulnh3
+    autoDeploy: false
+    healthCheckPath: /api/health
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      # Render стоит за Cloudflare. Этот заголовок Cloudflare перезаписывает сам, посетитель его не подделает.
+      - key: CLIENT_IP_HEADER
+        value: cf-connecting-ip
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        value: "465"
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASSWORD
+        sync: false
+      - key: SMTP_FROM
+        sync: false

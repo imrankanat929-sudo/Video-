@@ -2,14 +2,18 @@ import { createApp } from './app.ts';
 import { readConfig } from './config.ts';
 import { openDatabase } from './database.ts';
 import { createMessenger } from './messages.ts';
+import { dropPrivileges } from './privileges.ts';
 
 const config = readConfig(process.env);
+dropPrivileges(config.databasePath);
 const db = openDatabase(config.databasePath);
 const { app, accounts } = await createApp({
   db,
   appUrl: config.appUrl,
   messenger: createMessenger(config),
   smsPerDay: config.smsPerDay,
+  webRoot: config.webRoot,
+  clientIpHeader: config.clientIpHeader,
   logger: true,
 });
 

@@ -7,11 +7,12 @@ import { createHttpAuthService } from './http-auth-service';
 import type { Contact } from './contact';
 
 // Имя переменной написано целиком: сборщик подставляет значение только в такой записи.
-const baseUrl = process.env.EXPO_PUBLIC_API_URL?.replace(/\/+$/, '');
+// «/» означает тот же адрес, с которого открыт сайт.
+const apiUrl = process.env.EXPO_PUBLIC_API_URL;
 
 /** Без адреса сервера вход не подключён, и экран честно об этом говорит. */
-export const authService = baseUrl
-  ? createHttpAuthService({ baseUrl, tokens: Platform.OS === 'web' ? null : secretStore })
+export const authService = apiUrl
+  ? createHttpAuthService({ baseUrl: apiUrl.replace(/\/+$/, ''), tokens: Platform.OS === 'web' ? null : secretStore })
   : null;
 
 export const useAccount = create<{ contact: Contact | null }>()(() => ({ contact: null }));

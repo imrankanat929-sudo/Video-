@@ -6,6 +6,10 @@ export interface Config {
   host: string;
   smtp: { host: string; port: number; user: string; password: string; from: string } | null;
   mobizonKey: string | null;
+  /** Папка со сборкой сайта. */
+  webRoot: string | null;
+  /** Заголовок с адресом посетителя, который хостинг перезаписывает сам. */
+  clientIpHeader: string | null;
   /** Сколько SMS в сутки можно отправить всего: защита от накрутки счёта. */
   smsPerDay: number;
 }
@@ -24,9 +28,10 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     return value;
   };
 
-  const appUrl = required('APP_URL').replace(/\/+$/, '');
+  // Render сам сообщает адрес сайта. APP_URL нужен, когда подключён свой домен.
+  const appUrl = (env.APP_URL?.trim() || required('RENDER_EXTERNAL_URL')).replace(/\/+$/, '');
   if (appUrl && !/^https:\/\/[a-z0-9.-]+$/i.test(appUrl)) {
-    problems.push('APP_URL должен начинаться с https:// и содержать только домен');
+    problems.push('Адрес сайта (APP_URL) должен начинаться с https:// и содержать только домен');
   }
   const smtp = env.SMTP_HOST?.trim()
     ? {
@@ -47,6 +52,8 @@ export function readConfig(env: NodeJS.ProcessEnv): Config {
     host: env.HOST?.trim() || '0.0.0.0',
     smtp,
     mobizonKey,
+    webRoot: env.WEB_ROOT?.trim() || null,
+    clientIpHeader: env.CLIENT_IP_HEADER?.trim().toLowerCase() || null,
     smsPerDay: number('SMS_PER_DAY', 100),
   };
   if (problems.length > 0) throw new Error(`Ошибки в настройках:\n- ${problems.join('\n- ')}`);

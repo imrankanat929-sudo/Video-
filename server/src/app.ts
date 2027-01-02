@@ -1,8 +1,10 @@
 import { readFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import type { DatabaseSync } from 'node:sqlite';
 
 import cookie from '@fastify/cookie';
 import rateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyReply, type FastifyRequest } from 'fastify';
 
 import { normalizeContact, type Contact, type ContactKind } from '../../src/auth/contact.ts';
@@ -16,12 +18,23 @@ const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const COOKIE = '__Host-esep';
 
+const LOCKED = "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+/** Скрипты — только свои файлы: внедрённый на страницу код браузер не выполнит. */
+const POLICY = {
+  api: "default-src 'none'; frame-ancestors 'none'",
+  admin: `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; ${LOCKED}`,
+  // Стили react-native-web создаёт прямо на странице, поэтому для них нужен unsafe-inline.
+  site: `default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; manifest-src 'self'; ${LOCKED}`,
+};
+
 interface AppOptions {
   db: DatabaseSync;
   appUrl: string;
   messenger: Messenger;
   smsPerDay: number;
   now?: () => number;
+  webRoot?: string | null;
+  clientIpHeader?: string | null;
   logger?: boolean;
   /** Общий лимит запросов с одного адреса в минуту. */
   requestsPerMinute?: number;
@@ -49,11 +62,15 @@ export async function createApp(options: AppOptions) {
     // Файлов приложение не принимает, а самый большой запрос — пара коротких полей.
     bodyLimit: 8 * 1024,
     requestTimeout: 15_000,
-    // Адрес посетителя берём из заголовка, только если его передал наш Caddy из внутренней сети.
-    trustProxy: 'loopback,uniquelocal',
     ajv: { customOptions: { coerceTypes: false, removeAdditional: false } },
   });
   const guard = createGuard(db, now);
+  const { clientIpHeader } = options;
+  /** Обычному X-Forwarded-For верить нельзя: посетитель впишет туда что угодно и обойдёт лимиты. */
+  const ipOf = (request: FastifyRequest): string => {
+    const value = clientIpHeader ? request.headers[clientIpHeader] : undefined;
+    return typeof value === 'string' && isIP(value) ? value : request.ip;
+  };
 
   const send = (to: Contact, message: Message) => {
     if (to.kind === 'phone' && !guard.allow('sms:all', smsPerDay, 24 * HOUR)) {
@@ -70,7 +87,9 @@ export async function createApp(options: AppOptions) {
   await app.register(rateLimit, {
     max: options.requestsPerMinute ?? 120,
     timeWindow: MINUTE,
-    keyGenerator: (request) => addressKey(request.ip),
+    // Файлы сайта базу не трогают, а одна страница загружает их сразу несколько.
+    allowList: (request) => request.method === 'GET' && !request.url.startsWith('/api/'),
+    keyGenerator: (request) => addressKey(ipOf(request)),
     errorResponseBuilder: () => new ApiError(429, 'rate'),
   });
   // Принимаем только JSON. Формы и файлы отклоняются с кодом 415.
@@ -78,18 +97,20 @@ export async function createApp(options: AppOptions) {
 
   app.addHook('onSend', async (request, reply) => {
     reply.headers({
-      'content-security-policy': request.url.startsWith('/admin')
-        ? "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-        : "default-src 'none'; frame-ancestors 'none'",
+      'content-security-policy':
+        POLICY[request.url.startsWith('/api/') ? 'api' : request.url.startsWith('/admin') ? 'admin' : 'site'],
+      'strict-transport-security': 'max-age=31536000',
+      'permissions-policy': 'camera=(), microphone=(), geolocation=(), payment=()',
+      'cross-origin-opener-policy': 'same-origin',
       'x-content-type-options': 'nosniff',
       'x-frame-options': 'DENY',
       'referrer-policy': 'no-referrer',
-      'cache-control': 'no-store',
     });
+    if (!reply.hasHeader('cache-control')) reply.header('cache-control', 'no-store');
   });
 
   const log = (request: FastifyRequest, type: EventType, contact = '') =>
-    guard.log(type, contact, request.ip, request.headers['user-agent'] ?? '');
+    guard.log(type, contact, ipOf(request), request.headers['user-agent'] ?? '');
 
   /** Один раз за окно пишет в журнал, что лимит превышен, чтобы перебор не раздувал базу. */
   const limit = (request: FastifyRequest, key: string, max: number, windowMs: number, contact = '') => {
@@ -104,7 +125,7 @@ export async function createApp(options: AppOptions) {
     if (request.method === 'GET' || request.method === 'HEAD') return;
     const { origin } = request.headers;
     if (origin === undefined ? isNative(request) : origin === appUrl) return;
-    if (guard.allow(`log:origin:${addressKey(request.ip)}`, 5, HOUR)) log(request, 'foreign_origin');
+    if (guard.allow(`log:origin:${addressKey(ipOf(request))}`, 5, HOUR)) log(request, 'foreign_origin');
     throw new ApiError(403, 'forbidden');
   });
 
@@ -115,7 +136,25 @@ export async function createApp(options: AppOptions) {
     if (status >= 500) request.log.error(error);
     return reply.code(status).send({ error: status < 500 ? 'invalid' : 'unknown' });
   });
-  app.setNotFoundHandler((_request, reply) => reply.code(404).send({ error: 'not_found' }));
+
+  const { webRoot } = options;
+  if (webRoot) {
+    await app.register(fastifyStatic, {
+      root: webRoot,
+      cacheControl: false,
+      setHeaders: (response, path) => {
+        // В именах этих файлов есть хеш содержимого, поэтому их можно хранить вечно.
+        const hashed = path.includes('/_expo/static/') || path.includes('/web/assets/');
+        response.header('cache-control', hashed ? 'public, max-age=31536000, immutable' : 'no-cache');
+      },
+    });
+  }
+  app.setNotFoundHandler((request, reply) => {
+    // Адреса экранов обрабатывает само приложение, поэтому на них отдаём главную страницу.
+    const isScreen = request.method === 'GET' && !/^\/(api|admin|_expo|assets)(\/|$)/.test(request.url);
+    if (webRoot && isScreen) return reply.sendFile('index.html');
+    return reply.code(404).send({ error: 'not_found' });
+  });
 
   const tokenOf = (request: FastifyRequest): string | undefined => {
     const header = request.headers.authorization;
@@ -131,7 +170,7 @@ export async function createApp(options: AppOptions) {
     const token = tokenOf(request);
     const user = token ? accounts.authenticate(token) : null;
     if (user?.role === 'admin') return user;
-    if (guard.allow(`log:admin:${addressKey(request.ip)}`, 5, HOUR)) log(request, 'admin_denied', user?.contact);
+    if (guard.allow(`log:admin:${addressKey(ipOf(request))}`, 5, HOUR)) log(request, 'admin_denied', user?.contact);
     // Не подсказываем, что здесь есть панель администратора.
     throw new ApiError(404, 'not_found');
   };
@@ -165,7 +204,7 @@ export async function createApp(options: AppOptions) {
     async (request, reply) => {
       const contact = readContact(request.body.kind, request.body.contact);
       if (!isStrongPassword(request.body.password, contact.value)) throw new ApiError(400, 'password');
-      limit(request, `register:ip:${addressKey(request.ip)}`, 10, HOUR, contact.value);
+      limit(request, `register:ip:${addressKey(ipOf(request))}`, 10, HOUR, contact.value);
       limit(request, `register:to:${contact.value}`, 3, HOUR, contact.value);
       return reply.code(202).send({ registrationId: await accounts.register(contact, request.body.password) });
     },
@@ -175,7 +214,7 @@ export async function createApp(options: AppOptions) {
     '/api/auth/confirm',
     { schema: body({ registrationId: text(64), code: { type: 'string', pattern: '^[0-9]{6}$' } }) },
     async (request, reply) => {
-      limit(request, `confirm:ip:${addressKey(request.ip)}`, 30, 15 * MINUTE);
+      limit(request, `confirm:ip:${addressKey(ipOf(request))}`, 30, 15 * MINUTE);
       const session = accounts.confirm(request.body.registrationId, request.body.code);
       if (!session) {
         log(request, 'code_wrong');
@@ -192,7 +231,7 @@ export async function createApp(options: AppOptions) {
     async (request, reply) => {
       const contact = normalizeContact(request.body.kind, request.body.contact);
       if (!contact) throw new ApiError(400, request.body.kind);
-      const ip = addressKey(request.ip);
+      const ip = addressKey(ipOf(request));
       // Пара «адрес + аккаунт» ограничена строго, сам аккаунт — мягче, чтобы чужой перебор не запер владельца.
       const pair = `login:${ip}:${contact.value}`;
       limit(request, pair, 5, 15 * MINUTE, contact.value);
@@ -214,7 +253,7 @@ export async function createApp(options: AppOptions) {
     { schema: body(contactFields) },
     async (request, reply) => {
       const contact = readContact(request.body.kind, request.body.contact);
-      limit(request, `forgot:ip:${addressKey(request.ip)}`, 10, HOUR, contact.value);
+      limit(request, `forgot:ip:${addressKey(ipOf(request))}`, 10, HOUR, contact.value);
       limit(request, `forgot:to:${contact.value}`, 3, HOUR, contact.value);
       log(request, 'reset_requested', contact.value);
       accounts.requestReset(contact);
@@ -226,7 +265,7 @@ export async function createApp(options: AppOptions) {
     '/api/auth/reset',
     { schema: body({ token: text(64), password: text(1024) }) },
     async (request) => {
-      limit(request, `reset:ip:${addressKey(request.ip)}`, 20, 15 * MINUTE);
+      limit(request, `reset:ip:${addressKey(ipOf(request))}`, 20, 15 * MINUTE);
       // Слабый пароль отклоняем до проверки ссылки, чтобы она не сгорела зря.
       if (!isStrongPassword(request.body.password)) throw new ApiError(400, 'password');
       const user = await accounts.reset(request.body.token, request.body.password);

@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { test } from 'node:test';
 import { setImmediate as tick } from 'node:timers/promises';
 
@@ -13,7 +15,7 @@ const APP = 'https://esep.test';
 const PASSWORD = 'синий-Кит-42-волна';
 const MAIL = 'asel@example.com';
 
-async function setup(options: { channels?: ContactKind[]; requestsPerMinute?: number; smsPerDay?: number } = {}) {
+async function setup(options: { channels?: ContactKind[]; requestsPerMinute?: number; smsPerDay?: number; clientIpHeader?: string; webRoot?: string } = {}) {
   const db = openDatabase(':memory:');
   const sent: { to: Contact; message: Message }[] = [];
   const clock = { now: 1_800_000_000_000 };
@@ -23,6 +25,8 @@ async function setup(options: { channels?: ContactKind[]; requestsPerMinute?: nu
     messenger: { channels: options.channels ?? ['email'], send: async (to, message) => void sent.push({ to, message }) },
     smsPerDay: options.smsPerDay ?? 100,
     now: () => clock.now,
+    clientIpHeader: options.clientIpHeader,
+    webRoot: options.webRoot,
     requestsPerMinute: options.requestsPerMinute ?? 10_000,
   });
   const call = async (method: 'GET' | 'POST' | 'DELETE', url: string, payload?: object, headers: Record<string, string> = {}, ip = '203.0.113.1') => {
@@ -213,8 +217,12 @@ test('общий лимит запросов и подмена адреса', as
   for (let i = 0; i < 3; i++) assert.equal((await s.call('GET', '/api/health')).status, 200);
   const limited = await s.call('GET', '/api/health', undefined, { 'x-forwarded-for': '9.9.9.9' });
   assert.deepEqual([limited.status, limited.body], [429, { error: 'rate' }]);
-  // Тот же заголовок от своего прокси из внутренней сети принимается.
-  assert.equal((await s.call('GET', '/api/health', undefined, { 'x-forwarded-for': '9.9.9.9' }, '172.18.0.2')).status, 200);
+
+  // Заголовок хостинга принимаем, только когда он назван в настройках, и только с настоящим адресом.
+  const hosted = await setup({ requestsPerMinute: 1, clientIpHeader: 'cf-connecting-ip' });
+  const from = async (ip: string) => (await hosted.call('GET', '/api/health', undefined, { 'cf-connecting-ip': ip })).status;
+  assert.deepEqual([await from('9.9.9.9'), await from('9.9.9.9'), await from('8.8.8.8')], [200, 429, 200]);
+  assert.deepEqual([await from('xx-1'), await from('xx-2')], [200, 429]);
 });
 
 test('телефон: только при подключённых SMS и с общим суточным пределом', async () => {
@@ -242,9 +250,30 @@ test('заголовки защиты и настройки', async () => {
   const good = { APP_URL: 'https://esep.kz/', SMTP_HOST: 'smtp', SMTP_USER: 'u', SMTP_PASSWORD: 'p', SMTP_FROM: 'ESEP <a@b.kz>' };
   assert.equal(readConfig(good).appUrl, 'https://esep.kz');
   assert.throws(() => readConfig({ ...good, APP_URL: 'http://esep.kz' }), /https/);
+  const { APP_URL: _, ...hosted } = good;
+  assert.equal(readConfig({ ...hosted, RENDER_EXTERNAL_URL: 'https://esep.onrender.com' }).appUrl, 'https://esep.onrender.com');
   assert.throws(() => readConfig({ APP_URL: 'https://esep.kz' }), /SMTP/);
   assert.throws(() => readConfig({ ...good, SMTP_PASSWORD: '' }), /SMTP_PASSWORD/);
   assert.equal(addressKey('2001:db8::1'), '2001:db8:0:0::/64');
   assert.equal(addressKey('2001:db8:0:0:9::1'), '2001:db8:0:0::/64');
   assert.equal(maskContact('+77011234567'), '+7701***67');
+});
+
+test('сайт: экраны, файлы и запрет выхода из папки', async () => {
+  const webRoot = mkdtempSync(`${tmpdir()}/web-`);
+  writeFileSync(`${webRoot}/index.html`, 'главная');
+  mkdirSync(`${webRoot}/_expo/static`, { recursive: true });
+  writeFileSync(`${webRoot}/_expo/static/a.js`, '1');
+  writeFileSync(`${webRoot}/.env`, 'секрет');
+  const s = await setup({ webRoot });
+  for (const url of ['/', '/history', '/transaction/1']) {
+    const page = await s.call('GET', url);
+    assert.deepEqual([page.status, page.body, page.headers['cache-control']], [200, 'главная', 'no-cache']);
+    assert.match(String(page.headers['content-security-policy']), /script-src 'self';/);
+  }
+  assert.match(String((await s.call('GET', '/_expo/static/a.js')).headers['cache-control']), /immutable/);
+  for (const url of ['/_expo/static/no.js', '/api/no']) assert.equal((await s.call('GET', url)).status, 404);
+  for (const url of ['/.env', '/../../etc/passwd', '/..%2f..%2fetc%2fpasswd']) {
+    assert.ok(!/секрет|root:/.test(String((await s.call('GET', url)).body)));
+  }
 });
