@@ -1,18 +1,26 @@
 import Constants from 'expo-constants';
 import { router } from 'expo-router';
-import { useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { useAccount } from '@/auth/account';
 import { AppText } from '@/components/app-text';
 import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/buttons';
+import { ChoiceDialog } from '@/components/choice-dialog';
+import { CurrencyDialog } from '@/components/currency-dialog';
 import { ConfirmDialog, Dialog } from '@/components/dialogs';
-import { ChevronRight, FlaskConical, Pencil, ReceiptText, Trash, type IconType } from '@/components/icons';
+import {
+  CircleUser, Coins, FileText, FlaskConical, Languages, Pencil, ReceiptText, ShieldCheck, Trash,
+} from '@/components/icons';
 import { Field, Segmented } from '@/components/inputs';
+import { ActionRow, SwitchRow } from '@/components/rows';
 import { TabScreen } from '@/components/screen';
 import { Card, Divider, SectionHeader } from '@/components/surfaces';
 import type { ThemePreference } from '@/data/settings-repository';
-import { useStrings } from '@/i18n';
+import { CURRENCY_SYMBOLS } from '@/domain/currencies';
+import { dictionaries, LANGUAGES, useStrings } from '@/i18n';
+import { lockStore, useLock } from '@/security/lock';
 import { financeStore, useFinance } from '@/state/finance';
 import { showToast } from '@/state/toast';
 import { space, useColors } from '@/theme';
@@ -25,6 +33,9 @@ export default function ProfileScreen() {
   const colors = useColors();
   const settings = useFinance((state) => state.settings);
   const skipped = useFinance((state) => state.skipped);
+  const contact = useAccount((state) => state.contact);
+  const protectedByPin = useLock((state) => state.status === 'unlocked');
+  const [choosing, setChoosing] = useState<'language' | 'currency' | null>(null);
   const [editingName, setEditingName] = useState(false);
   const [name, setName] = useState('');
   const [erasing, setErasing] = useState(false);
@@ -43,6 +54,7 @@ export default function ProfileScreen() {
   const erase = async () => {
     try {
       await actions.eraseEverything();
+      await lockStore.getState().disable();
       showToast(s.profile.erased);
     } catch {
       showToast(s.common.deleteFailed, 'error');
@@ -71,34 +83,56 @@ export default function ProfileScreen() {
       </Card>
 
       <Card>
+        <ActionRow
+          chevron
+          icon={CircleUser}
+          title={contact ? contact.value : s.profile.signIn}
+          hint={contact ? s.profile.account : s.profile.signInHint}
+          onPress={() => router.push('/account')}
+        />
+        <Divider />
+        <ActionRow
+          chevron
+          icon={ShieldCheck}
+          title={s.profile.security}
+          hint={protectedByPin ? s.profile.securityOn : s.profile.securityOff}
+          onPress={() => router.push('/security')}
+        />
+      </Card>
+
+      <Card>
         <SectionHeader title={s.profile.appearance} />
         <Segmented
           value={settings.theme}
           onChange={(theme) => void attempt(actions.updateSettings({ theme }))}
           options={THEMES.map((value) => ({ value, label: s.profile.themes[value] }))}
         />
-        <View style={styles.row}>
-          <View style={styles.flex}>
-            <AppText>{s.profile.hideAmounts}</AppText>
-            <AppText variant="small" secondary>
-              {s.profile.hideAmountsHint}
-            </AppText>
-          </View>
-          <Switch
-            accessibilityLabel={s.profile.hideAmounts}
-            value={settings.hideAmounts}
-            onValueChange={(hideAmounts) => void attempt(actions.updateSettings({ hideAmounts }))}
-            trackColor={{ true: colors.accent, false: colors.border }}
-            thumbColor="#FFFFFF"
-          />
-        </View>
+        <View style={styles.gap} />
+        <SwitchRow
+          title={s.profile.hideAmounts}
+          hint={s.profile.hideAmountsHint}
+          value={settings.hideAmounts}
+          onChange={(hideAmounts) => void attempt(actions.updateSettings({ hideAmounts }))}
+        />
       </Card>
 
       <Card>
         <SectionHeader title={s.profile.region} />
-        <InfoRow label={s.profile.language} value={s.languageName} />
+        <ActionRow
+          chevron
+          icon={Languages}
+          title={s.profile.language}
+          value={s.languageName}
+          onPress={() => setChoosing('language')}
+        />
         <Divider />
-        <InfoRow label={s.profile.currency} value={s.profile.currencyValue} />
+        <ActionRow
+          chevron
+          icon={Coins}
+          title={s.profile.currency}
+          value={`${settings.currency} ${CURRENCY_SYMBOLS[settings.currency]}`}
+          onPress={() => setChoosing('currency')}
+        />
       </Card>
 
       <Card>
@@ -108,18 +142,31 @@ export default function ProfileScreen() {
             {s.profile.skipped(skipped)}
           </AppText>
         ) : null}
-        <ActionRow icon={ReceiptText} title={s.profile.history} onPress={() => router.push('/history')}>
-          <ChevronRight size={18} color={colors.textSecondary} />
-        </ActionRow>
+        <ActionRow chevron icon={ReceiptText} title={s.profile.history} onPress={() => router.push('/history')} />
         <Divider />
         <ActionRow
           icon={FlaskConical}
           title={settings.demoMode ? s.profile.demoOff : s.profile.demoOn}
           hint={s.profile.demoHint}
-          onPress={() => void attempt(settings.demoMode ? actions.exitDemo() : actions.enterDemo())}
+          onPress={() => void attempt(settings.demoMode ? actions.exitDemo() : actions.enterDemo(s.demoTitles))}
         />
         <Divider />
         <ActionRow icon={Trash} title={s.profile.erase} color={colors.danger} onPress={() => setErasing(true)} />
+      </Card>
+
+      <Card>
+        <SectionHeader title={s.profile.legal} />
+        {(['privacy', 'terms'] as const).map((id, i) => (
+          <View key={id}>
+            {i > 0 ? <Divider /> : null}
+            <ActionRow
+              chevron
+              icon={FileText}
+              title={s.legal[id]}
+              onPress={() => router.push({ pathname: '/legal/[id]', params: { id } })}
+            />
+          </View>
+        ))}
       </Card>
 
       <View style={styles.footer}>
@@ -144,6 +191,15 @@ export default function ProfileScreen() {
         />
         <Button title={s.common.save} onPress={saveName} style={styles.dialogButton} />
       </Dialog>
+      <ChoiceDialog
+        visible={choosing === 'language'}
+        title={s.profile.language}
+        value={settings.language}
+        options={LANGUAGES.map((value) => ({ value, label: dictionaries[value].languageName }))}
+        onSelect={(language) => void attempt(actions.updateSettings({ language }))}
+        onClose={() => setChoosing(null)}
+      />
+      <CurrencyDialog visible={choosing === 'currency'} onClose={() => setChoosing(null)} />
       <ConfirmDialog
         visible={erasing}
         title={s.profile.eraseTitle}
@@ -156,52 +212,10 @@ export default function ProfileScreen() {
   );
 }
 
-function InfoRow({ label, value }: { label: string; value: string }) {
-  return (
-    <View style={styles.info}>
-      <AppText>{label}</AppText>
-      <AppText secondary>{value}</AppText>
-    </View>
-  );
-}
-
-interface ActionRowProps {
-  icon: IconType;
-  title: string;
-  hint?: string;
-  color?: string;
-  onPress: () => void;
-  children?: ReactNode;
-}
-
-function ActionRow({ icon: Icon, title, hint, color, onPress, children }: ActionRowProps) {
-  const colors = useColors();
-  return (
-    <Pressable
-      accessibilityRole="button"
-      onPress={onPress}
-      style={({ pressed }) => [styles.action, pressed && { opacity: 0.6 }]}
-    >
-      <Icon size={20} color={color ?? colors.textSecondary} />
-      <View style={styles.flex}>
-        <AppText color={color}>{title}</AppText>
-        {hint ? (
-          <AppText variant="small" secondary>
-            {hint}
-          </AppText>
-        ) : null}
-      </View>
-      {children}
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   flex: { flex: 1 },
   person: { flexDirection: 'row', alignItems: 'center', gap: space.lg },
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, paddingTop: space.lg },
-  info: { flexDirection: 'row', justifyContent: 'space-between', gap: space.md, paddingVertical: space.md },
-  action: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52, paddingVertical: space.sm },
+  gap: { height: space.sm },
   footer: { gap: space.sm, paddingHorizontal: space.lg },
   dialogButton: { marginTop: space.sm },
 });

@@ -1,5 +1,7 @@
-import { StyleSheet, View } from 'react-native';
+import { useState } from 'react';
+import { Pressable, StyleSheet, View } from 'react-native';
 
+import { CURRENCY_SYMBOLS } from '@/domain/currencies';
 import { useMoney } from '@/hooks/use-money';
 import { useStrings } from '@/i18n';
 import { financeStore } from '@/state/finance';
@@ -8,7 +10,8 @@ import { radius, space, useColors } from '@/theme';
 
 import { AppText } from './app-text';
 import { IconButton } from './buttons';
-import { ArrowDownLeft, ArrowUpRight, Eye, EyeOff, type IconType } from './icons';
+import { CurrencyDialog } from './currency-dialog';
+import { ArrowDownLeft, ArrowUpRight, ChevronDown, Eye, EyeOff, type IconType } from './icons';
 import { Ornament } from './logo';
 
 interface BalanceCardProps {
@@ -21,7 +24,8 @@ interface BalanceCardProps {
 export function BalanceCard({ balance, income, expense, month }: BalanceCardProps) {
   const colors = useColors();
   const s = useStrings();
-  const { money, hidden } = useMoney();
+  const { money, hidden, currency } = useMoney();
+  const [choosing, setChoosing] = useState(false);
   const toggle = () =>
     financeStore
       .getState()
@@ -42,6 +46,18 @@ export function BalanceCard({ balance, income, expense, month }: BalanceCardProp
           color={colors.onHeroSecondary}
           onPress={toggle}
         />
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={s.currency.change(s.currencies[currency])}
+          hitSlop={8}
+          onPress={() => setChoosing(true)}
+          style={({ pressed }) => [styles.currency, { backgroundColor: colors.heroOrnament, opacity: pressed ? 0.7 : 1 }]}
+        >
+          <AppText variant="smallStrong" color={colors.onHero}>
+            {CURRENCY_SYMBOLS[currency]} {currency}
+          </AppText>
+          <ChevronDown size={15} color={colors.onHero} />
+        </Pressable>
       </View>
       <AppText
         variant="hero"
@@ -57,6 +73,7 @@ export function BalanceCard({ balance, income, expense, month }: BalanceCardProp
         <Total icon={ArrowDownLeft} label={s.home.incomeOf(month)} value={money(income)} />
         <Total icon={ArrowUpRight} label={s.home.expenseOf(month)} value={money(expense)} />
       </View>
+      <CurrencyDialog visible={choosing} onClose={() => setChoosing(false)} />
     </View>
   );
 }
@@ -82,6 +99,15 @@ const styles = StyleSheet.create({
   card: { borderRadius: radius.xl, padding: space.xl, overflow: 'hidden' },
   ornament: { position: 'absolute', right: -18, top: -14, opacity: 0.55, pointerEvents: 'none' },
   top: { flexDirection: 'row', alignItems: 'center', gap: space.xs, marginTop: -space.sm },
+  currency: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 4,
+    marginLeft: 'auto',
+    paddingHorizontal: space.md,
+    paddingVertical: 6,
+    borderRadius: radius.full,
+  },
   totals: { flexDirection: 'row', gap: space.lg, marginTop: space.xl },
   total: { flex: 1, gap: 2 },
   totalLabel: { flexDirection: 'row', alignItems: 'center', gap: 5 },

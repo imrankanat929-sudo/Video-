@@ -11,6 +11,7 @@ import { Card, Divider, EmptyState, SectionHeader } from '@/components/surfaces'
 import { expensesByCategory, getPeriod, inRange } from '@/domain/analytics';
 import { budgetStatuses, dailyAllowance, type BudgetStatus } from '@/domain/budgets';
 import { EXPENSE_CATEGORIES } from '@/domain/categories';
+import { MINOR_PER_UNIT } from '@/domain/money';
 import { useMoney } from '@/hooks/use-money';
 import { useToday } from '@/hooks/use-today';
 import { useStrings } from '@/i18n';
@@ -98,7 +99,7 @@ function TotalBudget({ status, today }: { status: BudgetStatus; today: string })
         {s.budgets.spent} {money(status.spent)} {s.budgets.of(money(status.limit))}
       </AppText>
       <BudgetNotice status={status} />
-      {allowance >= 100 ? <AppText variant="smallStrong">{s.budgets.perDay(rounded(allowance))}</AppText> : null}
+      {allowance >= MINOR_PER_UNIT ? <AppText variant="smallStrong">{s.budgets.perDay(rounded(allowance))}</AppText> : null}
     </View>
   );
 }

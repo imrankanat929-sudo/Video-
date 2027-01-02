@@ -22,6 +22,7 @@ export function tx(patch: Partial<Transaction>): Transaction {
     id: `t${counter}`,
     type: 'expense',
     amount: 100_000,
+    currency: 'KZT',
     categoryId: 'groceries',
     title: '',
     date: '2026-03-10',

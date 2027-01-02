@@ -5,7 +5,7 @@ import { useColors } from '@/theme';
 
 import { AppText } from './app-text';
 
-/** Знак ESAP: буква «E», собранная из трёх столбцов отчёта. */
+/** Знак ESEP: буква «E», собранная из трёх столбцов отчёта. */
 export function LogoMark({ size = 32 }: { size?: number }) {
   return (
     <Svg width={size} height={size} viewBox="0 0 32 32">
@@ -20,10 +20,10 @@ export function LogoMark({ size = 32 }: { size?: number }) {
 export function Logo() {
   const colors = useColors();
   return (
-    <View style={styles.row} accessible accessibilityLabel="ESAP">
+    <View style={styles.row} accessible accessibilityLabel="ESEP">
       <LogoMark />
       <AppText variant="heading" color={colors.text} style={styles.word}>
-        ESAP
+        ESEP
       </AppText>
     </View>
   );

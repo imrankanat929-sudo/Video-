@@ -37,9 +37,11 @@ describe('деньги', () => {
     for (const n of [1, 100, 1_250_050, MAX_AMOUNT]) expect(parseAmount(amountToInput(n))).toBe(n);
   });
   it('показывает суммы', () => {
-    expect(plain(formatMoney(6_000_000))).toBe('60 000 ₸');
-    expect(plain(formatMoney(-150_050))).toBe('−1 500,50 ₸');
-    expect(plain(formatMoney(100, { signed: true }))).toBe('+1 ₸');
+    expect(plain(formatMoney(6_000_000, 'KZT'))).toBe('60 000 ₸');
+    expect(plain(formatMoney(-150_050, 'KZT'))).toBe('−1 500,50 ₸');
+    expect(plain(formatMoney(100, 'KZT', { signed: true }))).toBe('+1 ₸');
+    expect(plain(formatMoney(1_250, 'USD'))).toBe('12,50 $');
+    expect(parseAmount('1 000 ₽')).toBe(100_000);
     const units = { thousand: 'тыс', million: 'млн' };
     expect(plain(formatCompact(950_000, units))).toBe('9 500');
     expect(plain(formatCompact(1_250_000, units))).toBe('12,5 тыс');
@@ -108,7 +110,7 @@ describe('аналитика', () => {
 });
 
 describe('бюджеты', () => {
-  const budget = (id: 'total' | 'groceries' | 'transport', limit: number) => ({ id, limit, updatedAt: '' });
+  const budget = (id: 'total' | 'groceries' | 'transport', limit: number) => ({ id, currency: 'KZT' as const, limit, updatedAt: '' });
   it('пример из ТЗ: 60 000 − 35 000 = 25 000', () => {
     const [s] = budgetStatuses([budget('groceries', 6_000_000)], [tx({ amount: 3_500_000 }), tx({ amount: 900_000, date: '2026-02-28' })], '2026-03-15');
     expect(s).toMatchObject({ spent: 3_500_000, remaining: 2_500_000, level: 'ok' });
@@ -150,7 +152,7 @@ describe('история', () => {
 });
 
 describe('проверка данных', () => {
-  const draft = { type: 'expense', amount: 100, categoryId: 'home', title: '', date: '2026-03-10', note: '' } as const;
+  const draft = { type: 'expense', amount: 100, currency: 'KZT', categoryId: 'home', title: '', date: '2026-03-10', note: '' } as const;
   it('черновик', () => {
     expect(validateDraft(draft, '2026-03-10')).toBeNull();
     expect(validateDraft({ ...draft, amount: 0 }, '2026-03-10')).toBe('amount');

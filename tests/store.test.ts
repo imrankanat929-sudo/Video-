@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from 'vitest';
 
 import type { TransactionDraft } from '@/domain/types';
+import { ru } from '@/i18n/ru';
 import { createFinanceStore } from '@/state/create-finance-store';
 
 import { memoryStore } from './helpers';
 
 const TODAY = '2026-03-15';
 const draft: TransactionDraft = {
-  type: 'expense', amount: 3_500_000, categoryId: 'groceries', title: ' Рынок ', date: TODAY, note: '',
+  type: 'expense', amount: 3_500_000, currency: 'KZT', categoryId: 'groceries', title: ' Рынок ', date: TODAY, note: '',
 };
 
 function setup(kv = memoryStore()) {
@@ -33,9 +34,9 @@ describe('хранилище приложения', () => {
     await first.getState().saveTransaction({ ...draft, title: 'Лишняя' });
     await first.getState().saveTransaction({ ...draft, amount: 4_000_000 }, 'id-1');
     await first.getState().deleteTransaction('id-2');
-    await first.getState().setBudget('groceries', 6_000_000);
-    await first.getState().setBudget('home', 1);
-    await first.getState().removeBudget('home');
+    await first.getState().setBudget('groceries', 'KZT', 6_000_000);
+    await first.getState().setBudget('home', 'KZT', 1);
+    await first.getState().removeBudget('home', 'KZT');
     await first.getState().updateSettings({ name: 'Асель', theme: 'dark' });
 
     const second = (await open()).getState();
@@ -47,7 +48,7 @@ describe('хранилище приложения', () => {
 
   it('сообщает о достигнутом лимите один раз', async () => {
     const store = await setup().open();
-    await store.getState().setBudget('groceries', 5_000_000);
+    await store.getState().setBudget('groceries', 'KZT', 5_000_000);
     expect(await store.getState().saveTransaction(draft)).toEqual([]);
     expect((await store.getState().saveTransaction({ ...draft, amount: 700_000 })).map((s) => s.level)).toEqual(['warning']);
     expect(await store.getState().saveTransaction({ ...draft, amount: 100 })).toEqual([]);
@@ -72,7 +73,7 @@ describe('хранилище приложения', () => {
     const { kv, open } = setup();
     const store = await open();
     await store.getState().saveTransaction(draft);
-    await store.getState().enterDemo();
+    await store.getState().enterDemo(ru.demoTitles);
     expect(store.getState().transactions.every((t) => t.id.startsWith('demo-'))).toBe(true);
     expect(store.getState().transactions.every((t) => t.date <= TODAY)).toBe(true);
     await store.getState().saveTransaction({ ...draft, title: 'В демо' });
@@ -104,5 +105,36 @@ describe('хранилище приложения', () => {
     await store.getState().saveTransaction(draft);
     await store.getState().eraseEverything();
     expect([...kv.data.keys()].sort()).toEqual(['esap/v1/settings', 'other']);
+  });
+
+  it('валюты не складываются, у каждой свои бюджеты', async () => {
+    const { open } = setup();
+    const store = await open();
+    await store.getState().saveTransaction(draft);
+    await store.getState().setBudget('groceries', 'KZT', 6_000_000);
+    await store.getState().setBudget('groceries', 'USD', 10_000);
+    const reached = await store.getState().saveTransaction({ ...draft, currency: 'USD', amount: 9_000 });
+    expect(reached.map((s) => [s.id, s.level])).toEqual([['groceries', 'warning']]);
+    expect(store.getState().transactions.map((t) => t.currency)).toEqual(['KZT']);
+
+    await store.getState().updateSettings({ currency: 'USD' });
+    const reopened = (await open()).getState();
+    expect(reopened.transactions.map((t) => t.amount)).toEqual([9_000]);
+    expect(reopened.budgets.map((b) => b.limit)).toEqual([10_000]);
+    await store.getState().removeBudget('groceries', 'USD');
+    expect((await open()).getState().allBudgets.map((b) => b.currency)).toEqual(['KZT']);
+  });
+
+  it('записи первой версии без валюты читаются как тенге', async () => {
+    const { currency: _, ...old } = { ...draft, id: 'old', title: 'Старая', createdAt: 'x', updatedAt: 'x' };
+    const kv = memoryStore({
+      'esap/v1/personal/tx/old': JSON.stringify(old),
+      'esap/v1/personal/budget/home': JSON.stringify({ id: 'home', limit: 500, updatedAt: 'x' }),
+      'esap/v1/settings': JSON.stringify({ name: 'Асель', theme: 'dark', hideAmounts: false, demoMode: false }),
+    });
+    const state = (await setup(kv).open()).getState();
+    expect(state).toMatchObject({ skipped: 0, settings: { name: 'Асель', language: 'ru', currency: 'KZT', privacyScreen: true } });
+    expect(state.transactions[0]).toMatchObject({ title: 'Старая', currency: 'KZT' });
+    expect(state.budgets[0]).toMatchObject({ id: 'home', currency: 'KZT' });
   });
 });

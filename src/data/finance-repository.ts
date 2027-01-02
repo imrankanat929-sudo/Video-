@@ -1,4 +1,4 @@
-import type { Budget, BudgetId, Transaction } from '@/domain/types';
+import type { Budget, BudgetId, CurrencyCode, Transaction } from '@/domain/types';
 
 export interface FinanceSnapshot {
   transactions: Transaction[];
@@ -16,7 +16,7 @@ export interface FinanceRepository {
   saveTransaction(transaction: Transaction): Promise<void>;
   deleteTransaction(id: string): Promise<void>;
   saveBudget(budget: Budget): Promise<void>;
-  deleteBudget(id: BudgetId): Promise<void>;
+  deleteBudget(id: BudgetId, currency: CurrencyCode): Promise<void>;
   /** Полностью заменяет содержимое пространства. */
   replaceAll(transactions: Transaction[], budgets: Budget[]): Promise<void>;
   clear(): Promise<void>;

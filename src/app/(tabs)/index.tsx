@@ -39,7 +39,7 @@ export default function HomeScreen() {
   const enterDemo = () =>
     financeStore
       .getState()
-      .enterDemo()
+      .enterDemo(s.demoTitles)
       .catch(() => showToast(s.common.saveFailed, 'error'));
 
   return (

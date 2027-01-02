@@ -22,9 +22,9 @@ export default function TransactionDetailsScreen() {
   const s = useStrings();
   const colors = useColors();
   const today = useToday();
-  const { money } = useMoney();
   const { id } = useLocalSearchParams<{ id: string }>();
-  const t = useFinance((state) => state.transactions.find((item) => item.id === id));
+  const t = useFinance((state) => state.allTransactions.find((item) => item.id === id));
+  const { money } = useMoney(t?.currency);
   const [confirming, setConfirming] = useState(false);
 
   if (!t) {

@@ -1,6 +1,8 @@
 import { StyleSheet, TextInput, View } from 'react-native';
 
+import { CURRENCY_SYMBOLS } from '@/domain/currencies';
 import { formatAmountInput } from '@/domain/money';
+import type { CurrencyCode } from '@/domain/types';
 import { fonts, NO_OUTLINE, radius, space, useColors } from '@/theme';
 
 import { AppText } from './app-text';
@@ -8,13 +10,14 @@ import { AppText } from './app-text';
 interface AmountInputProps {
   label: string;
   value: string;
+  currency: CurrencyCode;
   onChange: (value: string) => void;
   autoFocus?: boolean;
   invalid?: boolean;
 }
 
-/** Крупное поле суммы: форматирует число по мере ввода и показывает знак тенге. */
-export function AmountInput({ label, value, onChange, autoFocus, invalid }: AmountInputProps) {
+/** Крупное поле суммы: форматирует число по мере ввода и показывает знак валюты. */
+export function AmountInput({ label, value, currency, onChange, autoFocus, invalid }: AmountInputProps) {
   const colors = useColors();
   return (
     <View
@@ -36,7 +39,7 @@ export function AmountInput({ label, value, onChange, autoFocus, invalid }: Amou
           style={[styles.input, NO_OUTLINE, { color: colors.text }]}
         />
         <AppText variant="hero" secondary style={styles.currency}>
-          ₸
+          {CURRENCY_SYMBOLS[currency]}
         </AppText>
       </View>
     </View>

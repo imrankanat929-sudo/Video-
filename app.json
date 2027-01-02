@@ -1,18 +1,19 @@
 {
   "expo": {
-    "name": "ESAP",
+    "name": "ESEP",
     "slug": "esap",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/icon.png",
-    "scheme": "esap",
+    "scheme": "esep",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
-      "bundleIdentifier": "kz.esap.app"
+      "bundleIdentifier": "kz.esep.app"
     },
     "android": {
-      "package": "kz.esap.app",
+      "package": "kz.esep.app",
+      "allowBackup": false,
       "adaptiveIcon": {
         "backgroundColor": "#0B3D2E",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -33,6 +34,18 @@
           "backgroundColor": "#0B3D2E",
           "image": "./assets/images/splash-icon.png",
           "imageWidth": 96
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "ESEP использует Face ID, чтобы открывать ваши записи только вам."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "ESEP использует Face ID, чтобы открывать ваши записи только вам."
         }
       ]
     ],

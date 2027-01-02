@@ -23,7 +23,7 @@ import { space } from '@/theme';
 export default function BudgetFormScreen() {
   const s = useStrings();
   const today = useToday();
-  const { money } = useMoney();
+  const { money, currency } = useMoney();
   const params = useLocalSearchParams<{ id: string }>();
   // Неизвестный идентификатор в ссылке ведёт к общему бюджету.
   const id: BudgetId = isExpenseCategory(params.id) ? params.id : 'total';
@@ -55,7 +55,7 @@ export default function BudgetFormScreen() {
 
   const save = () => {
     setSubmitted(true);
-    if (limit !== null) void run(() => financeStore.getState().setBudget(id, limit), s.budgets.saved);
+    if (limit !== null) void run(() => financeStore.getState().setBudget(id, currency, limit), s.budgets.saved);
   };
 
   return (
@@ -65,6 +65,7 @@ export default function BudgetFormScreen() {
         <AmountInput
           label={s.budgets.limitLabel}
           value={text}
+          currency={currency}
           onChange={setText}
           autoFocus
           invalid={submitted && limit === null}
@@ -79,7 +80,7 @@ export default function BudgetFormScreen() {
           <Button
             kind="danger"
             title={s.budgets.remove}
-            onPress={() => void run(() => financeStore.getState().removeBudget(id), s.budgets.removed)}
+            onPress={() => void run(() => financeStore.getState().removeBudget(id, currency), s.budgets.removed)}
           />
         ) : null}
       </ScrollView>

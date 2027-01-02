@@ -32,7 +32,8 @@ export function formatMonth(s: Dictionary, date: IsoDate): string {
 
 /** «март» — для подписей внутри фраз. */
 export function monthName(s: Dictionary, date: IsoDate): string {
-  return at(s.months, dateParts(date).month - 1).toLowerCase();
+  const name = at(s.months, dateParts(date).month - 1);
+  return s.capitalizeMonths ? name : name.toLowerCase();
 }
 
 export function monthShort(s: Dictionary, date: IsoDate): string {
@@ -43,7 +44,7 @@ export function monthShort(s: Dictionary, date: IsoDate): string {
 export function formatRange(s: Dictionary, range: DateRange, today: IsoDate): string {
   const from = dateParts(range.from);
   const to = dateParts(range.to);
-  if (range.from === `${from.year}-01-01` && range.to === `${from.year}-12-31`) return `${from.year} год`;
+  if (range.from === `${from.year}-01-01` && range.to === `${from.year}-12-31`) return s.yearLabel(from.year);
   if (range.from === startOfMonth(range.from) && range.to === endOfMonth(range.from)) {
     return `${monthName(s, range.from)} ${from.year}`;
   }

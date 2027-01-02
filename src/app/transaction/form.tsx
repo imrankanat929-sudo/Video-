@@ -13,9 +13,10 @@ import { Chip, Field, FieldError, Segmented } from '@/components/inputs';
 import { ScreenFrame, ScreenHeader } from '@/components/screen';
 import { EmptyState } from '@/components/surfaces';
 import { categoriesFor } from '@/domain/categories';
+import { CURRENCIES, CURRENCY_SYMBOLS } from '@/domain/currencies';
 import { addDays } from '@/domain/dates';
 import { amountToInput, parseAmount } from '@/domain/money';
-import type { CategoryId, Transaction, TransactionType } from '@/domain/types';
+import type { CategoryId, CurrencyCode, Transaction, TransactionType } from '@/domain/types';
 import { MAX_NOTE_LENGTH, MAX_TITLE_LENGTH } from '@/domain/validation';
 import { hapticSuccess } from '@/hooks/haptics';
 import { goBack } from '@/hooks/navigation';
@@ -29,7 +30,7 @@ import { radius, space, useColors } from '@/theme';
 export default function TransactionFormScreen() {
   const s = useStrings();
   const { id } = useLocalSearchParams<{ id?: string }>();
-  const existing = useFinance((state) => (id ? state.transactions.find((t) => t.id === id) : undefined));
+  const existing = useFinance((state) => (id ? state.allTransactions.find((t) => t.id === id) : undefined));
   return (
     <ScreenFrame>
       <ScreenHeader modal title={id ? s.form.editTitle : s.form.newTitle} />
@@ -49,6 +50,8 @@ function TransactionForm({ existing }: { existing: Transaction | undefined }) {
   const insets = useSafeAreaInsets();
 
   const [type, setType] = useState<TransactionType>(existing?.type ?? 'expense');
+  const selectedCurrency = useFinance((state) => state.settings.currency);
+  const [currency, setCurrency] = useState<CurrencyCode>(existing?.currency ?? selectedCurrency);
   const [amountText, setAmountText] = useState(existing ? amountToInput(existing.amount) : '');
   const [categoryId, setCategoryId] = useState<CategoryId | null>(existing?.categoryId ?? null);
   const [title, setTitle] = useState(existing?.title ?? '');
@@ -77,7 +80,11 @@ function TransactionForm({ existing }: { existing: Transaction | undefined }) {
     try {
       const reached = await financeStore
         .getState()
-        .saveTransaction({ type, amount, categoryId, title, date, note }, existing?.id);
+        .saveTransaction({ type, amount, currency, categoryId, title, date, note }, existing?.id);
+      if (currency !== selectedCurrency) {
+        // Показываем экран в валюте новой записи, иначе она «исчезла» бы. Сама запись уже сохранена.
+        await financeStore.getState().updateSettings({ currency }).catch(console.warn);
+      }
       hapticSuccess();
       const worst = [...reached].sort((a, b) => b.ratio - a.ratio)[0];
       if (worst) {
@@ -110,9 +117,19 @@ function TransactionForm({ existing }: { existing: Transaction | undefined }) {
           <AmountInput
             label={s.form.amount}
             value={amountText}
+            currency={currency}
             onChange={setAmountText}
             autoFocus={!existing}
             invalid={submitted && amount === null}
+          />
+          <Segmented
+            value={currency}
+            onChange={setCurrency}
+            options={CURRENCIES.map((code) => ({
+              value: code,
+              label: CURRENCY_SYMBOLS[code],
+              accessibilityLabel: s.currencies[code],
+            }))}
           />
           {submitted && amount === null ? <FieldError>{s.form.errorAmount}</FieldError> : null}
         </View>

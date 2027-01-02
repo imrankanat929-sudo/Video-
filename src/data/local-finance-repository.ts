@@ -1,5 +1,6 @@
-import type { Budget, Transaction } from '@/domain/types';
-import { isBudget, isTransaction } from '@/domain/validation';
+import { DEFAULT_CURRENCY } from '@/domain/currencies';
+import type { Budget, BudgetId, CurrencyCode, Transaction } from '@/domain/types';
+import { isBudget, isTransaction, withDefaultCurrency } from '@/domain/validation';
 
 import type { FinanceRepository } from './finance-repository';
 import type { KeyValueStore } from './key-value-store';
@@ -24,9 +25,12 @@ export function createLocalFinanceRepository(
   store: KeyValueStore,
   workspace: Workspace,
 ): FinanceRepository {
+  // Приложение переименовано в ESEP, но ключи остались прежними: иначе старые записи «исчезли» бы.
   const root = `esap/v1/${workspace}/`;
   const txKey = (id: string) => `${root}tx/${id}`;
-  const budgetKey = (id: string) => `${root}budget/${id}`;
+  // У лимитов в тенге ключ без валюты — таким он был до появления других валют.
+  const budgetKey = (id: BudgetId, currency: CurrencyCode) =>
+    `${root}budget/${currency === DEFAULT_CURRENCY ? id : `${currency}/${id}`}`;
   const ownKeys = async () => (await store.getAllKeys()).filter((key) => key.startsWith(root));
 
   const clear = async () => {
@@ -42,7 +46,7 @@ export function createLocalFinanceRepository(
       const keys = await ownKeys();
       const entries = keys.length > 0 ? await store.multiGet(keys) : [];
       for (const [key, json] of entries) {
-        const value = parse(json);
+        const value = withDefaultCurrency(parse(json));
         if (key.startsWith(`${root}tx/`) && isTransaction(value)) transactions.push(value);
         else if (key.startsWith(`${root}budget/`) && isBudget(value)) budgets.push(value);
         else skipped += 1;
@@ -51,13 +55,13 @@ export function createLocalFinanceRepository(
     },
     saveTransaction: (t) => store.setItem(txKey(t.id), JSON.stringify(t)),
     deleteTransaction: (id) => store.removeItem(txKey(id)),
-    saveBudget: (b) => store.setItem(budgetKey(b.id), JSON.stringify(b)),
-    deleteBudget: (id) => store.removeItem(budgetKey(id)),
+    saveBudget: (b) => store.setItem(budgetKey(b.id, b.currency), JSON.stringify(b)),
+    deleteBudget: (id, currency) => store.removeItem(budgetKey(id, currency)),
     async replaceAll(transactions, budgets) {
       await clear();
       await store.multiSet([
         ...transactions.map((t): [string, string] => [txKey(t.id), JSON.stringify(t)]),
-        ...budgets.map((b): [string, string] => [budgetKey(b.id), JSON.stringify(b)]),
+        ...budgets.map((b): [string, string] => [budgetKey(b.id, b.currency), JSON.stringify(b)]),
       ]);
     },
     clear,

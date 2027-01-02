@@ -6,7 +6,7 @@ import { fonts, NO_OUTLINE, radius, space, TOUCH, useColors } from '@/theme';
 import { AppText } from './app-text';
 
 interface SegmentedProps<T extends string> {
-  options: readonly { value: T; label: string }[];
+  options: readonly { value: T; label: string; accessibilityLabel?: string }[];
   value: T;
   onChange: (value: T) => void;
 }
@@ -21,6 +21,7 @@ export function Segmented<T extends string>({ options, value, onChange }: Segmen
           <Pressable
             key={option.value}
             accessibilityRole="radio"
+            accessibilityLabel={option.accessibilityLabel}
             accessibilityState={{ checked: selected }}
             onPress={() => onChange(option.value)}
             style={[styles.segment, selected && { backgroundColor: colors.raised, boxShadow: '0 1px 4px rgba(4, 24, 16, 0.14)' }]}
